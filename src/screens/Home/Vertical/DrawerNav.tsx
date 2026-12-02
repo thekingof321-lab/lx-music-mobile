@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { Image, ScrollView, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -12,6 +12,7 @@ import type { InitState } from '@/store/common/state'
 import { exitApp, setNavActiveId } from '@/core/common'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
+import { BRAND_NAME, BRAND_TAGLINE } from '@/custom/brand'
 
 const styles = createStyle({
   container: {
@@ -21,15 +22,20 @@ const styles = createStyle({
     // padding: 10,
   },
   header: {
-    paddingTop: 40,
-    paddingBottom: 50,
+    paddingTop: 30,
+    paddingBottom: 10,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerText: {
     textAlign: 'center',
-    marginLeft: 16,
+    marginLeft: 12,
+  },
+  tagline: {
+    textAlign: 'center',
+    fontWeight: '300',
+    paddingBottom: 24,
   },
   menus: {
     flex: 1,
@@ -60,12 +66,14 @@ const styles = createStyle({
 const Header = () => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
+  const color = theme['c-primary-dark-100-alpha-300']
   return (
     <View style={{ paddingTop: statusBarHeight, backgroundColor: theme['c-primary-light-700-alpha-500'] }}>
       <View style={styles.header}>
-        <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} size={28} />
-        <Text style={styles.headerText} size={28} color={theme['c-primary-dark-100-alpha-300']}>LX Music</Text>
+        <Image source={require('@/custom/img/logo.png')} style={{ width: 28, height: 28, tintColor: color }} resizeMode="contain" />
+        <Text style={styles.headerText} size={28} color={color}>{BRAND_NAME}</Text>
       </View>
+      <Text style={styles.tagline} size={13} color={color}>{BRAND_TAGLINE}</Text>
     </View>
   )
 }
@@ -141,4 +149,3 @@ export default memo(() => {
     </View>
   )
 })
-
