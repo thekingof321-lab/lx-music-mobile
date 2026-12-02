@@ -56,7 +56,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private String unplayColor = "rgba(255, 255, 255, 1)";
   private String playedColor = "rgba(7, 197, 86, 1)";
   private String shadowColor = "rgba(0, 0, 0, 0.15)";
-  // private String lastText = "LX Music ^-^";
+  // private String lastText = "Linda Music ^-^";
   private String textX = "LEFT";
   private String textY = "TOP";
   private float alpha = 1f;
