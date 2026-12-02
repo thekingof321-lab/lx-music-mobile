@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { Image, ScrollView, TouchableOpacity, View } from 'react-native'
 import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
@@ -31,10 +31,6 @@ const styles = createStyle({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  headerText: {
-    textAlign: 'center',
-    marginLeft: 16,
-  },
   menus: {
     flex: 1,
   },
@@ -57,10 +53,6 @@ const styles = createStyle({
     // backgroundColor: 'rgba(0, 0, 0, 0.2)',
     alignItems: 'center',
   },
-  text: {
-    paddingLeft: 15,
-    // fontWeight: '500',
-  },
 })
 
 const Header = () => {
@@ -69,8 +61,7 @@ const Header = () => {
   return (
     <View style={{ paddingTop: statusBarHeight }}>
       <View style={styles.header}>
-        <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} size={22} />
-        {/* <Text style={styles.headerText} size={16} color={theme['c-primary-dark-100-alpha-300']}>LX Music</Text> */}
+        <Image source={require('@/custom/img/logo.png')} style={{ width: 22, height: 22, tintColor: theme['c-primary-dark-100-alpha-300'] }} resizeMode="contain" />
       </View>
     </View>
   )
@@ -92,13 +83,11 @@ const MenuItem = ({ id, icon, onPress }: {
         <View style={styles.iconContent}>
           <Icon name={icon} size={20} color={theme['c-primary-font-active']} />
         </View>
-        {/* <Text style={styles.text} size={14} color={theme['c-primary-font']}>{t(id)}</Text> */}
       </View>
     : <TouchableOpacity style={styles.menuItem} onPress={() => { onPress(id) }}>
         <View style={styles.iconContent}>
           <Icon name={icon} size={20} color={theme['c-font-label']} />
         </View>
-        {/* <Text style={styles.text} size={14}>{t(id)}</Text> */}
       </TouchableOpacity>
 }
 
@@ -145,4 +134,3 @@ export default memo(() => {
     </View>
   )
 })
-
