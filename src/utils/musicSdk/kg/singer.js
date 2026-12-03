@@ -5,21 +5,43 @@ import { getMusicInfosByList } from './musicInfo'
 
 export default {
   /**
-   * 搜索歌手
+   * 搜索歌手（无结果时接口返回 data:null，按空列表处理）
    */
   async search(str, page = 1, limit = 20) {
     const requestObj = httpFetch(`http://mobilecdn.kugou.com/api/v3/search/singer?format=json&keyword=${encodeURIComponent(str)}&page=${page}&pagesize=${limit}`)
     let { body, statusCode } = await requestObj.promise
-    if (statusCode !== 200 || !body || !body.data) throw new Error('singer search failed')
-    const list = body.data.map(info => ({
+    if (statusCode !== 200 || !body) throw new Error('singer search failed')
+    const list = (body.data ?? []).map(info => ({
       id: `singer__${info.singerid}`,
       singerid: info.singerid,
       name: info.singername,
+      img: null,
       source: 'kg',
     }))
     return {
       list,
       total: list.length,
+      limit,
+      source: 'kg',
+    }
+  },
+  /**
+   * 浏览歌手目录（classid: 0全部 1华语 7粤语 8闽南语 2欧美 5日本 6韩国）
+   */
+  async getList(classid = 0, page = 1, limit = 30) {
+    const requestObj = httpFetch(`http://mobiles.kugou.com/api/v3/singer/list?format=json&page=${page}&pagesize=${limit}&classid=${classid}`)
+    let { body, statusCode } = await requestObj.promise
+    if (statusCode !== 200 || !body || !body.data) throw new Error('get singer list failed')
+    const list = (body.data.info ?? []).map(info => ({
+      id: `singer__${info.singerid}`,
+      singerid: info.singerid,
+      name: info.singername,
+      img: info.imgurl ? info.imgurl.replace('{size}', '480') : null,
+      source: 'kg',
+    }))
+    return {
+      list,
+      total: body.data.total ?? list.length,
       limit,
       source: 'kg',
     }
