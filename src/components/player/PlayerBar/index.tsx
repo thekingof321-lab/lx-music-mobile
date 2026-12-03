@@ -22,14 +22,16 @@ export default memo(({ isHome = false }: { isHome?: boolean }) => {
     <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
       <Pic isHome={isHome} />
       <View style={styles.center}>
-        <Title isHome={isHome} />
-        {/* <View style={{ ...styles.row, justifyContent: 'space-between' }}>
-          <PlayTime />
-        </View> */}
-        <PlayInfo isHome={isHome} />
-      </View>
-      <View style={styles.right}>
-        <ControlBtn />
+        <View style={styles.topRow}>
+          <Title isHome={isHome} />
+          <View style={styles.right}>
+            <ControlBtn />
+          </View>
+        </View>
+        {/* 播放进度行：不再被右侧按键挤压，可向右延伸 */}
+        <View style={styles.playInfoRow}>
+          <PlayInfo isHome={isHome} />
+        </View>
       </View>
     </View>
   ), [theme, isHome])
@@ -72,6 +74,18 @@ const styles = createStyle({
     // justifyContent: 'space-evenly',
     // height: 48,
     // backgroundColor: 'rgba(0, 0, 0, .1)',
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexGrow: 1,
+    flexShrink: 1,
+  },
+  playInfoRow: {
+    // 进度条向右延伸，但右侧留出边距，不贴边
+    paddingRight: 12,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   right: {
     flexDirection: 'row',
