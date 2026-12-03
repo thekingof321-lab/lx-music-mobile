@@ -80,7 +80,9 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
   const handlePlayList: OnlineListProps['onPlayList'] = (index) => {
     const listDetailInfo = songlistState.listDetailInfo
     // console.log(songlistState.listDetailInfo)
-    void handlePlay(listDetailInfo.id, listDetailInfo.source, listDetailInfo.list, index, listDetailInfo.name)
+    // 歌单名：优先取详情接口返回的名称，其次取进入页面时携带的名称
+    const name = listDetailInfo.info.name || info.name || ''
+    void handlePlay(listDetailInfo.id, listDetailInfo.source, listDetailInfo.list, index, name)
   }
   const handleRefresh: OnlineListProps['onRefresh'] = () => {
     const page = 1
