@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Search from '../Views/Search'
+import Shuage from '../Views/Shuage'
 import SongList from '../Views/SongList'
 import Mylist from '../Views/Mylist'
 import Leaderboard from '../Views/Leaderboard'
@@ -24,6 +25,7 @@ const Main = () => {
 
   const component = useMemo(() => {
     switch (id) {
+      case 'nav_shuage': return <Shuage />
       case 'nav_songlist': return <SongList />
       case 'nav_top': return <Leaderboard />
       case 'nav_love': return <Mylist />
