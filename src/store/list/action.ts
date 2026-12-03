@@ -15,6 +15,7 @@ export default {
   },
   setTempListMeta(meta: InitState['tempListMeta']) {
     state.tempListMeta = meta
+    global.state_event.mylistUpdated(state.allList)
   },
   setFetchingListStatus(id: string, status: boolean) {
     state.fetchingListStatus[id] = status
