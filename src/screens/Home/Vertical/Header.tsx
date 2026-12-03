@@ -148,10 +148,12 @@ const styles = createStyle({
   leftTitle: {
     paddingLeft: 14,
     paddingRight: 16,
+    fontWeight: '700',
   },
   rightTitle: {
     paddingLeft: 16,
     paddingRight: 16,
+    fontWeight: '700',
   },
 })
 
