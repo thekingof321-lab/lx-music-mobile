@@ -23,7 +23,8 @@ export default forwardRef<ListType, ListProps>(({ onSearch }, ref) => {
 
   useImperativeHandle(ref, () => ({
     loadList(text, source, type) {
-      if (text) {
+      // 歌手/专辑页无关键词时直接展示目录（歌手名录/新专辑），不显示热门搜索
+      if (text || type == 'singer' || type == 'album') {
         setShowListView(false)
         setListType(type)
         // const listDetailInfo = searchMusicState.listDetailInfo
