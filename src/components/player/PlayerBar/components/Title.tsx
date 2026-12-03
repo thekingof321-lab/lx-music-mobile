@@ -67,10 +67,9 @@ export default ({ isHome }: { isHome: boolean }) => {
 
 const styles = createStyle({
   container: {
-    width: '100%',
+    flexGrow: 1,
+    flexShrink: 1,
     paddingHorizontal: 2,
-    // paddingBottom: 4,
-    // height: '50%',
     // backgroundColor: 'rgba(0, 0, 0, .1)',
   },
 })
