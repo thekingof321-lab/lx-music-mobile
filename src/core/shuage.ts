@@ -14,14 +14,33 @@ export interface ShuageScene {
 
 export const SHUAGE_SCENES: ShuageScene[] = [
   { id: 'default', name: '默认模式', keywords: ['热门歌曲', '流行金曲'] },
-  { id: 'hot', name: '热歌', keywords: ['热歌', '抖音热歌', '流行经典'] },
   { id: 'fresh', name: '尝鲜', keywords: ['新歌', '新歌速递'] },
-  { id: 'dynamic', name: '动感', keywords: ['动感节奏', '电音', 'DJ热歌'] },
-  { id: 'drive', name: '驾车', keywords: ['驾车', '开车听', '公路之歌'] },
+  { id: 'hot', name: '热歌', keywords: ['热歌', '抖音热歌', '流行经典'] },
+  { id: 'classic', name: '经典', keywords: ['经典老歌', '怀旧金曲'] },
+  { id: 'sad', name: '伤感', keywords: ['伤感', '悲伤情歌', '失恋'] },
+  { id: 'dynamic', name: '动感', keywords: ['动感节奏', '电音', '节奏'] },
+  { id: 'dj', name: 'DJ舞曲', keywords: ['DJ舞曲', '车载DJ'] },
+  { id: 'cn', name: '华语', keywords: ['华语经典', '国语金曲'] },
   { id: 'yue', name: '粤语', keywords: ['粤语', '粤语经典', '港乐'] },
+  { id: 'en', name: '英语', keywords: ['英文歌', '欧美经典'] },
+  { id: 'drive', name: '驾车', keywords: ['驾车', '开车听', '公路之歌'] },
   { id: 'sleep', name: '助眠', keywords: ['助眠', '轻音乐', '纯音乐'] },
   { id: 'happy', name: '快乐', keywords: ['快乐', '欢快', '治愈系'] },
 ]
+
+// 场景分组（用于页面排版）
+export const SHUAGE_GROUPS: Array<{ name: string, ids: string[] }> = [
+  { name: '推荐', ids: ['default', 'fresh'] },
+  { name: '语种', ids: ['cn', 'yue', 'en'] },
+  { name: '曲风', ids: ['hot', 'classic', 'sad', 'dynamic', 'dj'] },
+  { name: '场景', ids: ['drive', 'sleep', 'happy'] },
+]
+
+// 日期后缀：YY.MM.DD，如 26.12.03
+export const getShuageDateStr = () => {
+  const now = new Date()
+  return `${String(now.getFullYear()).slice(2)}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`
+}
 
 const CANDIDATE_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'mg', 'bd', 'tx']
 
@@ -61,7 +80,7 @@ export const startShuage = async(sceneId: string): Promise<boolean> => {
     }
   })
   const searchResults = await Promise.all(searchTasks)
-  let songlists = shuffle(searchResults.flat()).slice(0, MAX_PLAYLISTS)
+  const songlists = shuffle(searchResults.flat()).slice(0, MAX_PLAYLISTS)
   if (!songlists.length) {
     toast('没有找到相关歌单，换个场景试试')
     return false
@@ -84,8 +103,8 @@ export const startShuage = async(sceneId: string): Promise<boolean> => {
   }
   songs = songs.slice(0, MAX_SONGS)
 
-  // 3. 写入临时列表（命名：刷歌·场景名），切到我的列表展示并开始播放
-  await setTempList(`shuage__${scene.id}__${Date.now()}`, songs, `刷歌·${scene.name}`)
+  // 3. 写入临时列表（命名：刷歌·场景名 26.12.03），切到我的列表展示并开始播放
+  await setTempList(`shuage__${scene.id}__${Date.now()}`, songs, `刷歌·${scene.name} ${getShuageDateStr()}`)
   void setActiveList(LIST_IDS.TEMP)
   void playList(LIST_IDS.TEMP, 0)
   return true
