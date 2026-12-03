@@ -50,14 +50,11 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
         fetching ? <Loading color={active ? theme['c-primary-font'] : theme['c-font']} style={styles.loading} /> : null
       }
       <TouchableOpacity style={styles.listName} onPress={handlePress}>
-        <View style={styles.nameWrap}>
-          <Text numberOfLines={1} color={active ? theme['c-primary-font'] : theme['c-font']}>{item.name}</Text>
-          {
-            active
-              ? <Icon style={styles.dropdownIcon} name="play" size={9} color={theme['c-primary-font']} />
-              : null
-          }
-        </View>
+        <Text
+          numberOfLines={1}
+          style={active ? { ...styles.pill, borderWidth: 1, borderColor: theme['c-primary'], backgroundColor: theme['c-primary-background-active'] } : null}
+          color={active ? theme['c-primary-font-active'] : theme['c-font']}
+        >{item.name}</Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
         <Icon name="dots-vertical" color={theme['c-350']} size={12} />
@@ -156,14 +153,13 @@ const styles = createStyle({
     paddingLeft: 5,
     // borderBottomWidth: BorderWidths.normal,
   },
-  nameWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-  },
-  dropdownIcon: {
-    marginLeft: 5,
-    transform: [{ rotate: '90deg' }],
+  pill: {
+    alignSelf: 'flex-start',
+    textAlign: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+    borderRadius: 13,
+    overflow: 'hidden',
   },
   loading: {
     marginLeft: 5,
