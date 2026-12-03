@@ -1,0 +1,92 @@
+import musicSdk from '@/utils/musicSdk'
+import { deduplicationList, toNewMusicInfo } from '@/utils'
+import { setTempList, setActiveList } from '@/core/list'
+import { playList } from '@/core/player/player'
+import { LIST_IDS } from '@/config/constant'
+import { toast } from '@/utils/tools'
+
+// 刷歌场景定义：每个场景用一组关键词聚合各平台歌单，合并洗牌成电台式随机列表
+export interface ShuageScene {
+  id: string
+  name: string
+  keywords: string[]
+}
+
+export const SHUAGE_SCENES: ShuageScene[] = [
+  { id: 'default', name: '默认模式', keywords: ['热门歌曲', '流行金曲'] },
+  { id: 'hot', name: '热歌', keywords: ['热歌', '抖音热歌', '流行经典'] },
+  { id: 'fresh', name: '尝鲜', keywords: ['新歌', '新歌速递'] },
+  { id: 'dynamic', name: '动感', keywords: ['动感节奏', '电音', 'DJ热歌'] },
+  { id: 'drive', name: '驾车', keywords: ['驾车', '开车听', '公路之歌'] },
+  { id: 'yue', name: '粤语', keywords: ['粤语', '粤语经典', '港乐'] },
+  { id: 'sleep', name: '助眠', keywords: ['助眠', '轻音乐', '纯音乐'] },
+  { id: 'happy', name: '快乐', keywords: ['快乐', '欢快', '治愈系'] },
+]
+
+const CANDIDATE_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'mg', 'bd', 'tx']
+
+const MAX_PLAYLISTS = 6 // 每次最多抓取的歌单数
+const MAX_SONGS = 120 // 最终生成的歌曲数上限
+
+const shuffle = <T,>(list: T[]): T[] => {
+  const result = [...list]
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]]
+  }
+  return result
+}
+
+/**
+ * 开始刷歌：按场景聚合搜索各平台歌单 → 抓取歌单歌曲 → 合并去重洗牌 → 存入临时列表并播放
+ * @returns 是否成功
+ */
+export const startShuage = async(sceneId: string): Promise<boolean> => {
+  const scene = SHUAGE_SCENES.find(s => s.id == sceneId) ?? SHUAGE_SCENES[0]
+
+  const sources = shuffle(CANDIDATE_SOURCES.filter(s => musicSdk[s]?.songList?.search)).slice(0, 2)
+  if (!sources.length) {
+    toast('没有可用的聚合源')
+    return false
+  }
+
+  // 1. 每个源随机取一个关键词搜索歌单
+  const searchTasks = sources.map(async(source) => {
+    const keyword = scene.keywords[Math.floor(Math.random() * scene.keywords.length)]
+    try {
+      const result = await musicSdk[source]!.songList.search(keyword, 1, 15)
+      return result.list
+    } catch {
+      return []
+    }
+  })
+  const searchResults = await Promise.all(searchTasks)
+  let songlists = shuffle(searchResults.flat()).slice(0, MAX_PLAYLISTS)
+  if (!songlists.length) {
+    toast('没有找到相关歌单，换个场景试试')
+    return false
+  }
+
+  // 2. 抓取各歌单第一页歌曲
+  const detailTasks = songlists.map(async(info) => {
+    try {
+      const detail = await musicSdk[info.source]!.songList.getListDetail(info.id, 1)
+      return detail.list.map(m => toNewMusicInfo(m)) as LX.Music.MusicInfoOnline[]
+    } catch {
+      return []
+    }
+  })
+  const details = await Promise.all(detailTasks)
+  let songs = shuffle(deduplicationList(details.flat() as LX.Music.MusicInfoOnline[]))
+  if (!songs.length) {
+    toast('歌单抓取失败，请重试')
+    return false
+  }
+  songs = songs.slice(0, MAX_SONGS)
+
+  // 3. 写入临时列表（命名：刷歌·场景名），切到我的列表展示并开始播放
+  await setTempList(`shuage__${scene.id}__${Date.now()}`, songs, `刷歌·${scene.name}`)
+  void setActiveList(LIST_IDS.TEMP)
+  void playList(LIST_IDS.TEMP, 0)
+  return true
+}
