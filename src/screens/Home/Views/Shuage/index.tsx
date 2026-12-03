@@ -26,7 +26,7 @@ export default memo(() => {
   }
 
   return (
-    <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+    <View style={styles.container}>
       {/* 场景分组区 */}
       <ScrollView
         style={styles.scenesArea}
