@@ -4,6 +4,26 @@ import { httpFetch } from '../../request'
 import { getMusicInfosByList } from './musicInfo'
 
 export default {
+  /**
+   * 搜索歌手
+   */
+  async search(str, page = 1, limit = 20) {
+    const requestObj = httpFetch(`http://mobilecdn.kugou.com/api/v3/search/singer?format=json&keyword=${encodeURIComponent(str)}&page=${page}&pagesize=${limit}`)
+    let { body, statusCode } = await requestObj.promise
+    if (statusCode !== 200 || !body || !body.data) throw new Error('singer search failed')
+    const list = body.data.map(info => ({
+      id: `singer__${info.singerid}`,
+      singerid: info.singerid,
+      name: info.singername,
+      source: 'kg',
+    }))
+    return {
+      list,
+      total: list.length,
+      limit,
+      source: 'kg',
+    }
+  },
   filterAlbum(rawList) {
     let returnList = []
     rawList.forEach((albumInfo) => {
