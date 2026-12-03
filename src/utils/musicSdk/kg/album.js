@@ -4,6 +4,30 @@ import { createHttpFetch } from './util'
 
 export default {
   /**
+   * 浏览专辑目录（热门/新专辑）
+   */
+  async getList(page = 1, limit = 20) {
+    const requestObj = httpFetch(`http://mobiles.kugou.com/api/v3/album/list?format=json&page=${page}&pagesize=${limit}`)
+    let { body, statusCode } = await requestObj.promise
+    if (statusCode !== 200 || !body || !body.data) throw new Error('get album list failed')
+    const list = (body.data.info ?? []).map(info => ({
+      id: `album__${info.albumid}`,
+      albumId: info.albumid,
+      name: info.albumname,
+      author: info.singername,
+      img: info.imgurl ? info.imgurl.replace('{size}', '480') : null,
+      time: info.publishtime ? String(info.publishtime).slice(0, 10) : '',
+      total: '',
+      source: 'kg',
+    }))
+    return {
+      list,
+      total: body.data.total ?? list.length,
+      limit,
+      source: 'kg',
+    }
+  },
+  /**
    * 搜索专辑
    */
   async search(str, page = 1, limit = 20) {
