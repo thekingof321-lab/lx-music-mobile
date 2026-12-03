@@ -22,7 +22,9 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
   const maxPage = () => Math.max(1, Math.ceil(searchInfoRef.current.total / searchInfoRef.current.limit))
 
   const search = async(text: string, page: number): Promise<AlbumSearchResultItem[]> => {
-    const result = await musicSdk.kg.album.search(text, page, 20)
+    const result = text
+      ? await musicSdk.kg.album.search(text, page, 20)
+      : await musicSdk.kg.album.getList(page, 20) // 空关键词：浏览新专辑目录
     searchInfoRef.current.total = result.total
     searchInfoRef.current.limit = result.limit
     searchInfoRef.current.list = page == 1 ? result.list : [...searchInfoRef.current.list, ...result.list]
