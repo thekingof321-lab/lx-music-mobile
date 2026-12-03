@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react'
-import { TouchableOpacity } from 'react-native'
+import { TouchableOpacity, View } from 'react-native'
 
 import { Icon } from '@/components/common/Icon'
 import { BorderWidths } from '@/theme'
@@ -7,8 +7,9 @@ import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching } from '@/store/list/hook'
 import listState from '@/store/list/state'
 import { createStyle } from '@/utils/tools'
+import { confirmDialog, toast } from '@/utils/tools'
 import { getListPrevSelectId } from '@/utils/data'
-import { setActiveList } from '@/core/list'
+import { setActiveList, clearListMusics, createList, getListMusics, overwriteListMusics } from '@/core/list'
 import Text from '@/components/common/Text'
 import { LIST_IDS } from '@/config/constant'
 import Loading from '@/components/common/Loading'
@@ -52,6 +53,37 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
     global.app_event.changeLoveListVisible(true)
   }
 
+  const handleClearDefaultList = () => {
+    void confirmDialog({
+      message: global.i18n.t('list_clear_default_tip'),
+      cancelButtonText: global.i18n.t('cancel_button_text_2'),
+      confirmButtonText: global.i18n.t('confirm_button_text'),
+    }).then((confirm) => {
+      if (!confirm) return
+      void clearListMusics([LIST_IDS.DEFAULT]).then(() => {
+        toast(global.i18n.t('list_clear_default_success'))
+      })
+    })
+  }
+
+  const handleSaveTempList = () => {
+    void getListMusics(LIST_IDS.TEMP).then((musics) => {
+      if (!musics.length) {
+        toast(global.i18n.t('list_save_temp_empty'))
+        return
+      }
+      const name = listState.tempListMeta.name ?? global.i18n.t('list_name_temp')
+      const targetList = listState.userList.find(l => l.name == name)
+      if (targetList) {
+        // 同名列表已存在，直接覆盖其中的歌曲，避免重复创建
+        void overwriteListMusics(targetList.id, musics)
+      } else {
+        void createList({ name, list: musics })
+      }
+      toast(global.i18n.t('list_save_temp_success'))
+    })
+  }
+
   useEffect(() => {
     void getListPrevSelectId().then((id) => {
       setActiveList(id)
@@ -60,9 +92,26 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
 
   return (
     <TouchableOpacity onPress={showList} onLongPress={onScrollToTop} style={{ ...styles.currentList, opacity: visibleBar ? 1 : 0, borderBottomColor: theme['c-border-background'] }}>
-      <Icon style={styles.currentListIcon} color={theme['c-button-font']} name="chevron-right" size={12} />
       { fetching ? <Loading color={theme['c-button-font']} style={styles.loading} /> : null }
-      <Text style={styles.currentListText} numberOfLines={1} color={theme['c-button-font']}>{currentListName}</Text>
+      <View style={styles.currentListNameWrap}>
+        <Text style={styles.currentListText} numberOfLines={1} color={theme['c-button-font']}>{currentListName}</Text>
+        <Icon style={styles.dropdownIcon} color={theme['c-button-font']} name="play" size={9} />
+      </View>
+      <View style={styles.spacer} />
+      {
+        currentListId == LIST_IDS.DEFAULT
+          ? <TouchableOpacity style={styles.currentListBtns} onPress={handleClearDefaultList}>
+              <Icon color={theme['c-button-font']} name="eraser" size={16} />
+            </TouchableOpacity>
+          : null
+      }
+      {
+        currentListId == LIST_IDS.TEMP
+          ? <TouchableOpacity style={styles.currentListBtns} onPress={handleSaveTempList}>
+              <Icon color={theme['c-button-font']} name="add-music" size={16} />
+            </TouchableOpacity>
+          : null
+      }
       <TouchableOpacity style={styles.currentListBtns} onPress={onShowSearchBar}>
         <Icon color={theme['c-button-font']} name="search-2" />
       </TouchableOpacity>
@@ -75,24 +124,30 @@ const styles = createStyle({
   currentList: {
     flexDirection: 'row',
     paddingRight: 2,
+    paddingLeft: 15,
     height: 36,
     alignItems: 'center',
     borderBottomWidth: BorderWidths.normal,
     // backgroundColor: 'rgba(0,0,0,0.2)',
   },
-  currentListIcon: {
-    paddingLeft: 15,
-    paddingRight: 10,
-    // paddingTop: 10,
-    // paddingBottom: 0,
+  currentListNameWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
   },
   currentListText: {
-    flex: 1,
+    flexShrink: 1,
     // minWidth: 70,
     // paddingLeft: 10,
-    paddingRight: 10,
     // paddingTop: 10,
     // paddingBottom: 10,
+  },
+  dropdownIcon: {
+    marginLeft: 5,
+    transform: [{ rotate: '90deg' }],
+  },
+  spacer: {
+    flexGrow: 1,
   },
   loading: {
     marginRight: 5,
