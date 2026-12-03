@@ -1,7 +1,33 @@
+import { httpFetch } from '../../request'
 import { getMusicInfosByList } from './musicInfo'
 import { createHttpFetch } from './util'
 
 export default {
+  /**
+   * 搜索专辑
+   */
+  async search(str, page = 1, limit = 20) {
+    const requestObj = httpFetch(`http://mobilecdn.kugou.com/api/v3/search/album?format=json&keyword=${encodeURIComponent(str)}&page=${page}&pagesize=${limit}`)
+    let { body, statusCode } = await requestObj.promise
+    if (statusCode !== 200 || !body || !body.data) throw new Error('album search failed')
+    const list = (body.data.info ?? []).map(info => ({
+      id: `album__${info.albumid}`,
+      albumId: info.albumid,
+      name: info.albumname,
+      author: info.singername,
+      img: info.imgurl ? info.imgurl.replace('{size}', '480') : null,
+      time: info.publishtime ? String(info.publishtime).slice(0, 10) : '',
+      total: info.songcount ? `${info.songcount}首` : '',
+      source: 'kg',
+    }))
+    return {
+      list,
+      total: body.data.total ?? list.length,
+      limit,
+      source: 'kg',
+    }
+  },
+
   /**
    * 通过AlbumId获取专辑信息
    * @param {*} id
