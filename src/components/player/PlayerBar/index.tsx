@@ -52,6 +52,7 @@ const styles = createStyle({
     // borderTopWidth: BorderWidths.normal2,
     paddingVertical: 5,
     paddingLeft: 5,
+    paddingRight: 22, // 右侧整体左移约一个时间数字宽度，不贴屏幕右缘
     // backgroundColor: AppColors.primary,
     // backgroundColor: 'red',
     borderTopLeftRadius: 6,
