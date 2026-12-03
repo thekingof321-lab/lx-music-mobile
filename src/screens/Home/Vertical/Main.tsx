@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { View } from 'react-native'
 import Search from '../Views/Search'
+import Shuage from '../Views/Shuage'
 import SongList from '../Views/SongList'
 import Mylist from '../Views/Mylist'
 import Leaderboard from '../Views/Leaderboard'
@@ -51,6 +52,10 @@ const SearchPage = () => {
   }, [])
 
   return visible ? component : null
+}
+const ShuagePage = () => {
+  const component = useMemo(() => <Shuage />, [])
+  return component
 }
 const SongListPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_songlist')
@@ -180,13 +185,15 @@ const SettingPage = () => {
 
 const viewMap = {
   nav_search: 0,
-  nav_songlist: 1,
-  nav_top: 2,
-  nav_love: 3,
-  nav_setting: 4,
+  nav_shuage: 1,
+  nav_songlist: 2,
+  nav_top: 3,
+  nav_love: 4,
+  nav_setting: 5,
 }
 const indexMap = [
   'nav_search',
+  'nav_shuage',
   'nav_songlist',
   'nav_top',
   'nav_love',
@@ -276,6 +283,9 @@ const Main = () => {
     >
       <View collapsable={false} key="nav_search" style={styles.pageStyle}>
         <SearchPage />
+      </View>
+      <View collapsable={false} key="nav_shuage" style={styles.pageStyle}>
+        <ShuagePage />
       </View>
       <View collapsable={false} key="nav_songlist" style={styles.pageStyle}>
         <SongListPage />
