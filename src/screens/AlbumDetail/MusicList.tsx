@@ -14,16 +14,50 @@ export interface MusicListType {
   loadList: (info: AlbumDetailInfo) => void
 }
 
+const PAGE_LIMIT = 100
+
 export default forwardRef<MusicListType, MusicListProps>(({ componentId, info }, ref) => {
   const listRef = useRef<OnlineListType>(null)
   const headerRef = useRef<HeaderType>(null)
   const isUnmountedRef = useRef(false)
   const listDataRef = useRef<LX.Music.MusicInfoOnline[]>([])
+  const pageRef = useRef(1)
+  const totalRef = useRef(0)
   const infoRef = useRef<AlbumDetailInfo>(info)
+
+  const loadPage = (page: number) => {
+    void musicSdk.kg.album.getAlbumDetail(String(infoRef.current.id), page, PAGE_LIMIT).then((detail) => {
+      if (isUnmountedRef.current) return
+      pageRef.current = page
+      totalRef.current = detail.total ?? listDataRef.current.length
+      listDataRef.current = page == 1 ? detail.list : [...listDataRef.current, ...detail.list]
+      requestAnimationFrame(() => {
+        headerRef.current?.setInfo({
+          name: detail.info.name || infoRef.current.name,
+          author: detail.info.author || infoRef.current.author,
+          desc: detail.info.desc || '',
+          imgUrl: detail.info.img || infoRef.current.img,
+        })
+        listRef.current?.setList(listDataRef.current, page > 1)
+        listRef.current?.setStatus(listDataRef.current.length >= totalRef.current ? 'end' : 'idle')
+      })
+    }).catch(() => {
+      if (isUnmountedRef.current) return
+      if (page == 1 && listDataRef.current.length) {
+        // 保留已有数据，仅提示失败
+        listRef.current?.setStatus('end')
+        return
+      }
+      listRef.current?.setStatus('error')
+    })
+  }
 
   useImperativeHandle(ref, () => ({
     loadList(newInfo) {
       infoRef.current = newInfo
+      listDataRef.current = []
+      pageRef.current = 1
+      totalRef.current = 0
       listRef.current?.setList([])
       listRef.current?.setStatus('loading')
       headerRef.current?.setInfo({
@@ -32,23 +66,7 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId, info },
         desc: '',
         imgUrl: newInfo.img,
       })
-      void musicSdk.kg.album.getAlbumDetail(String(newInfo.id), 1, 300).then((detail) => {
-        if (isUnmountedRef.current) return
-        listDataRef.current = detail.list
-        requestAnimationFrame(() => {
-          headerRef.current?.setInfo({
-            name: detail.info.name || newInfo.name,
-            author: detail.info.author || newInfo.author,
-            desc: detail.info.desc || '',
-            imgUrl: detail.info.img || newInfo.img,
-          })
-          listRef.current?.setList(detail.list)
-          listRef.current?.setStatus('end')
-        })
-      }).catch(() => {
-        if (isUnmountedRef.current) return
-        listRef.current?.setStatus('error')
-      })
+      loadPage(1)
     },
   }), [])
 
@@ -72,13 +90,28 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId, info },
     if (!listDataRef.current.length) return
     void handlePlay(`kg__album__${infoRef.current.id}`, listDataRef.current, 0, getTempListName())
   }
+  const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
+    if (listDataRef.current.length >= totalRef.current) {
+      listRef.current?.setStatus('end')
+      return
+    }
+    listRef.current?.setStatus('loading')
+    loadPage(pageRef.current + 1)
+  }
+  const handleRefresh: OnlineListProps['onRefresh'] = () => {
+    listRef.current?.setStatus('refreshing')
+    pageRef.current = 1
+    loadPage(1)
+  }
 
-  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} info={info} onPlayAll={handlePlayAll} />, [])
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} info={info} onPlayAll={handlePlayAll} />, [])
 
   return <OnlineList
     ref={listRef}
     onPlayList={handlePlayList}
+    onLoadMore={handleLoadMore}
+    onRefresh={handleRefresh}
     ListHeaderComponent={header}
   />
 })
