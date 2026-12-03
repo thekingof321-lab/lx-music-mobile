@@ -27,7 +27,11 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId, info },
   const infoRef = useRef<AlbumDetailInfo>(info)
 
   const loadPage = (page: number) => {
-    void musicSdk.kg.album.getAlbumDetail(String(infoRef.current.id), page, PAGE_LIMIT).then((detail) => {
+    // 传入专辑名/歌手供搜索方案使用（搜索接口按 专辑ID 精确过滤）
+    void musicSdk.kg.album.getAlbumDetail(String(infoRef.current.id), page, PAGE_LIMIT, {
+      name: infoRef.current.name,
+      author: infoRef.current.author,
+    }).then((detail) => {
       if (isUnmountedRef.current) return
       pageRef.current = page
       totalRef.current = detail.total ?? listDataRef.current.length
