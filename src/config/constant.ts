@@ -24,6 +24,8 @@ export enum COMPONENT_IDS {
   home = 'home',
   playDetail = 'playDetail',
   songlistDetail = 'songlistDetail',
+  albumDetail = 'albumDetail',
+  singerDetail = 'singerDetail',
   comment = 'comment',
 }
 
