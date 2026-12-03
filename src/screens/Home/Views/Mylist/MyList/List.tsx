@@ -54,17 +54,19 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
         fetching ? <Loading color={active ? theme['c-primary-font'] : theme['c-font']} style={styles.loading} /> : null
       }
       <TouchableOpacity style={styles.listName} onPress={handlePress}>
-        <Text
-          numberOfLines={1}
-          style={active ? { ...styles.pill, borderWidth: 1, borderColor: theme['c-primary'], backgroundColor: theme['c-primary-background-active'] } : null}
-          color={active ? theme['c-primary-font-active'] : theme['c-font']}
-        >{item.name}</Text>
+        <View style={styles.nameRow}>
+          <Text
+            numberOfLines={1}
+            style={[active ? { ...styles.pill, borderWidth: 1, borderColor: theme['c-primary'], backgroundColor: theme['c-primary-background-active'] } : null, styles.nameText]}
+            color={active ? theme['c-primary-font-active'] : theme['c-font']}
+          >{item.name}</Text>
+          {
+            playing
+              ? <Icon name="play-outline" size={13} color={theme['c-primary']} style={styles.playingIcon} />
+              : null
+          }
+        </View>
       </TouchableOpacity>
-      {
-        playing
-          ? <Icon name="play-outline" size={13} color={theme['c-primary']} style={styles.playingIcon} />
-          : null
-      }
       <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
         <Icon name="dots-vertical" color={theme['c-350']} size={12} />
       </TouchableOpacity>
@@ -170,11 +172,19 @@ const styles = createStyle({
     borderRadius: 13,
     overflow: 'hidden',
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: '100%',
+  },
+  nameText: {
+    flexShrink: 1,
+  },
   loading: {
     marginLeft: 5,
   },
   playingIcon: {
-    marginRight: 2,
+    marginLeft: 6,
   },
   listName: {
     height: '100%',
