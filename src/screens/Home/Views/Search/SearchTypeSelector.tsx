@@ -11,6 +11,8 @@ import { getSearchSetting } from '@/utils/data'
 const SEARCH_TYPE_LIST = [
   'music',
   'songlist',
+  'singer',
+  'album',
 ] as const
 
 export default () => {
