@@ -295,6 +295,24 @@ const defaultThemes = [
       'c-badge-tertiary': 'var(c-primary-light-100)',
     },
   },
+  {
+    id: 'heibie_nianda',
+    name: '拈大嘿憋',
+    isDark: false,
+    config: {
+      primary: 'rgb(46, 139, 87)',
+      font: 'rgb(33, 33, 33)',
+      'c-app-background': 'rgba(255, 255, 255, 0.15)',
+      'c-main-background': 'rgba(255, 255, 255, 0.8)',
+      'bg-image': 'heibie-nianda.jpg',
+      'bg-image-position': 'center',
+      'bg-image-size': 'cover',
+
+      'c-badge-primary': '#7fb575',
+      'c-badge-secondary': '#dfbb6b',
+      'c-badge-tertiary': 'var(c-primary-light-100)',
+    },
+  },
 ]
 
 const themes = defaultThemes.map(({ config: { primary, font, ...extInfo }, ...themeInfo }) => {
