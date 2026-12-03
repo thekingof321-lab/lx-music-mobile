@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { FlatList, Image, RefreshControl, ScrollView, Text as RNText, TouchableOpacity, View } from 'react-native'
+import { FlatList, RefreshControl, TouchableOpacity, View } from 'react-native'
 
 import musicSdk from '@/utils/musicSdk'
 import { navigations } from '@/navigation'
@@ -8,6 +8,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
+import Image from '@/components/common/Image'
 
 interface SingerItem {
   id: string
@@ -23,23 +24,11 @@ export interface MusicListType {
 
 const LIMIT = 30
 
-// 歌手分类（酷狗 classid）
-const CLASS_LIST = [
-  { key: 0, label: '全部' },
-  { key: 1, label: '华语' },
-  { key: 7, label: '粤语' },
-  { key: 8, label: '闽南语' },
-  { key: 2, label: '欧美' },
-  { key: 5, label: '日本' },
-  { key: 6, label: '韩国' },
-]
-
 export default forwardRef<MusicListType, unknown>((props, ref) => {
   const theme = useTheme()
   const t = useI18n()
   const [list, setList] = useState<SingerItem[]>([])
   const [status, setStatus] = useState<'loading' | 'refreshing' | 'idle' | 'error' | 'end'>('idle')
-  const [classKey, setClassKey] = useState<number>(0)
   const searchInfoRef = useRef<{ text: string, page: number }>({ text: '', page: 1 })
   const listRef = useRef<SingerItem[]>([])
   const isUnmountedRef = useRef(false)
@@ -50,7 +39,7 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
   const searchPage = async(text: string, page: number): Promise<SingerItem[]> => {
     const result = text
       ? await musicSdk.kg.singer.search(text, page, LIMIT)
-      : await musicSdk.kg.singer.getList(classKey, page, LIMIT)
+      : await musicSdk.kg.singer.getList(0, page, LIMIT)
     totalRef.current = result.total
     const mergeList = page == 1 ? result.list : [...listRef.current, ...result.list]
     listRef.current = mergeList
@@ -81,7 +70,7 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
         setStatus('error')
       })
     },
-  }), [classKey])
+  }), [])
 
   useEffect(() => {
     isUnmountedRef.current = false
@@ -89,25 +78,6 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
       isUnmountedRef.current = true
     }
   }, [])
-
-  // 未输入关键词时切换分类，重新加载目录
-  const handleClassChange = (key: number) => {
-    if (searchInfoRef.current.text) return // 搜索状态下不响应分类
-    if (key == classKey) return
-    setClassKey(key)
-    listRef.current = []
-    setList([])
-    setStatus('loading')
-    searchInfoRef.current.page = 1
-    searchPage('', 1).then((resultList) => {
-      if (isUnmountedRef.current) return
-      setList(resultList)
-      setStatus(1 >= maxPage(totalRef.current) ? 'end' : 'idle')
-    }).catch(() => {
-      if (isUnmountedRef.current) return
-      setStatus('error')
-    })
-  }
 
   const handleRefresh = () => {
     setStatus('refreshing')
@@ -148,7 +118,6 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
     })
   }
 
-  const isSearchMode = !!searchInfoRef.current.text
   const footerLabel = status == 'loading'
     ? t('list_loading')
     : status == 'end'
@@ -159,30 +128,6 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
 
   return (
     <View style={styles.container}>
-      { // 目录模式下显示分类标签
-        !isSearchMode
-          ? (
-            <ScrollView style={styles.classBar} horizontal={true} keyboardShouldPersistTaps={'always'} showsHorizontalScrollIndicator={false}>
-              {
-                CLASS_LIST.map(item => (
-                  <TouchableOpacity key={item.key} onPress={() => { handleClassChange(item.key) }}>
-                    <Text
-                      size={classKey == item.key ? 14 : 13}
-                      style={{
-                        ...styles.classItem,
-                        borderWidth: 1,
-                        borderColor: classKey == item.key ? theme['c-primary'] : theme['c-500'],
-                        backgroundColor: classKey == item.key ? theme['c-primary-background-active'] : 'transparent',
-                      }}
-                      color={classKey == item.key ? theme['c-primary-font-active'] : theme['c-500']}
-                    >{item.label}</Text>
-                  </TouchableOpacity>
-                ))
-              }
-            </ScrollView>
-          )
-          : null
-      }
       <FlatList
         style={styles.list}
         data={list}
@@ -214,7 +159,7 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
           footerLabel
             ? (
               <View style={styles.footer}>
-                <RNText style={{ ...styles.footerText, color: theme['c-500'] }}>{footerLabel}</RNText>
+                <Text style={{ ...styles.footerText, color: theme['c-500'] }}>{footerLabel}</Text>
               </View>
             )
             : null
@@ -228,20 +173,6 @@ const styles = createStyle({
   container: {
     flex: 1,
     width: '100%',
-  },
-  classBar: {
-    flexGrow: 0,
-    flexShrink: 0,
-    width: '100%',
-  },
-  classItem: {
-    paddingLeft: 10,
-    paddingRight: 10,
-    paddingTop: 4,
-    paddingBottom: 4,
-    borderRadius: 13,
-    marginLeft: 8,
-    textAlign: 'center',
   },
   list: {
     flex: 1,
