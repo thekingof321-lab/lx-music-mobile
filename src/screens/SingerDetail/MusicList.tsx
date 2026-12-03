@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import musicSdk from '@/utils/musicSdk'
+import { toNewMusicInfo } from '@/utils'
 import { handlePlay } from './listAction'
 import Header, { type HeaderType } from './Header'
 import type { SingerDetailInfo } from './index'
@@ -31,7 +32,9 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId, info },
       if (isUnmountedRef.current) return
       pageRef.current = page
       allPageRef.current = result.allPage || 1
-      listDataRef.current = page == 1 ? result.list : [...listDataRef.current, ...result.list]
+      // 旧格式 → 新格式（meta._qualitys 等），否则播放/列表渲染崩溃
+      const newList = result.list.map(m => toNewMusicInfo(m)) as LX.Music.MusicInfoOnline[]
+      listDataRef.current = page == 1 ? newList : [...listDataRef.current, ...newList]
       requestAnimationFrame(() => {
         listRef.current?.setList(listDataRef.current, page > 1)
         listRef.current?.setStatus(page >= allPageRef.current ? 'end' : 'idle')
