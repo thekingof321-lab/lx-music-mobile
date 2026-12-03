@@ -1,4 +1,4 @@
-import { createList, setTempList } from '@/core/list'
+import { createList, setTempList, setActiveList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { getListDetail, getListDetailAll } from '@/core/leaderboard'
 import { LIST_IDS } from '@/config/constant'
@@ -16,6 +16,8 @@ export const handlePlay = async(id: string, list?: LX.Music.MusicInfoOnline[], i
   if (!list?.length) list = (await getListDetail(id, 1)).list
   if (list?.length) {
     await setTempList(listId, [...list], name)
+    // 榜单/歌单播放后，我的列表默认切换到临时列表展示
+    void setActiveList(LIST_IDS.TEMP)
     void playList(LIST_IDS.TEMP, index)
     isPlayingList = true
   }
@@ -27,6 +29,7 @@ export const handlePlay = async(id: string, list?: LX.Music.MusicInfoOnline[], i
     }
   } else {
     await setTempList(listId, [...fullList], name)
+    void setActiveList(LIST_IDS.TEMP)
     void playList(LIST_IDS.TEMP, index)
   }
 }
