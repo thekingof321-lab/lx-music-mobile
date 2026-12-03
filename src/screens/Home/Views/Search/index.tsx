@@ -43,6 +43,11 @@ export default () => {
         case 'songlist':
           headerBarRef.current?.setSourceList(searchSonglistState.sources, info.source)
           break
+        case 'singer':
+        case 'album':
+          // 歌手/专辑目前仅支持酷狗源
+          headerBarRef.current?.setSourceList(['kg'], 'kg')
+          break
       }
       headerBarRef.current?.setText(searchState.searchText)
       listRef.current?.loadList(searchState.searchText, searchInfo.current.source, searchInfo.current.searchType)
