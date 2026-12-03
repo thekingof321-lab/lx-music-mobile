@@ -3,9 +3,11 @@ import { View } from 'react-native'
 
 import DorpDownMenu, { type DorpDownMenuProps as _DorpDownMenuProps } from '@/components/common/DorpDownMenu'
 import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
 import { useI18n } from '@/lang'
 
 import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 
 type Sources = Readonly<Array<LX.OnlineSource | 'all'>>
@@ -34,6 +36,7 @@ const Component = <S extends Sources>({ fontSize = 15, center, onSourceChange }:
   const [list, setList] = useState([] as unknown as S)
   const [source, setSource] = useState<S[number]>('kw')
   const t = useI18n()
+  const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
     setSourceList(list, activeSource) {
@@ -61,6 +64,7 @@ const Component = <S extends Sources>({ fontSize = 15, center, onSourceChange }:
     >
       <View style={styles.sourceMenu}>
         <Text style={{ textAlign: center ? 'center' : 'left' }} numberOfLines={1} size={fontSize}>{t(`source_${sourceNameType}_${source}`)}</Text>
+        <Icon name="play" size={9} color={theme['c-font']} style={styles.dropdownIcon} />
       </View>
     </DorpDownMenu>
   )
@@ -72,6 +76,8 @@ export default forwardRef(Component) as <S extends Sources>(p: SourceSelectorPro
 const styles = createStyle({
   sourceMenu: {
     height: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
     // paddingTop: 12,
     // paddingBottom: 12,
@@ -79,5 +85,9 @@ const styles = createStyle({
     paddingRight: 15,
     // backgroundColor: '#ccc',
 
+  },
+  dropdownIcon: {
+    marginLeft: 4,
+    transform: [{ rotate: '90deg' }],
   },
 })
