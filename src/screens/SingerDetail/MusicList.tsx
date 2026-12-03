@@ -1,0 +1,103 @@
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
+import musicSdk from '@/utils/musicSdk'
+import { handlePlay } from './listAction'
+import Header, { type HeaderType } from './Header'
+import type { SingerDetailInfo } from './index'
+
+export interface MusicListProps {
+  componentId: string
+  info: SingerDetailInfo
+}
+
+export interface MusicListType {
+  loadList: (info: SingerDetailInfo) => void
+}
+
+const PAGE_LIMIT = 30
+
+export default forwardRef<MusicListType, MusicListProps>(({ componentId, info }, ref) => {
+  const listRef = useRef<OnlineListType>(null)
+  const headerRef = useRef<HeaderType>(null)
+  const isUnmountedRef = useRef(false)
+  const listDataRef = useRef<LX.Music.MusicInfoOnline[]>([])
+  const pageRef = useRef(1)
+  const allPageRef = useRef(1)
+  const infoRef = useRef<SingerDetailInfo>(info)
+  const loadedRef = useRef(false)
+
+  const loadPage = (page: number) => {
+    void musicSdk.kg.singer.getSingerSongList(String(infoRef.current.singerid), page, PAGE_LIMIT).then((result) => {
+      if (isUnmountedRef.current) return
+      pageRef.current = page
+      allPageRef.current = result.allPage || 1
+      listDataRef.current = page == 1 ? result.list : [...listDataRef.current, ...result.list]
+      requestAnimationFrame(() => {
+        listRef.current?.setList(listDataRef.current, page > 1)
+        listRef.current?.setStatus(page >= allPageRef.current ? 'end' : 'idle')
+      })
+    }).catch(() => {
+      if (isUnmountedRef.current) return
+      listRef.current?.setStatus('error')
+    })
+  }
+
+  useImperativeHandle(ref, () => ({
+    loadList(newInfo) {
+      infoRef.current = newInfo
+      listDataRef.current = []
+      pageRef.current = 1
+      allPageRef.current = 1
+      listRef.current?.setList([])
+      listRef.current?.setStatus('loading')
+      headerRef.current?.setInfo({
+        name: newInfo.name,
+        desc: '',
+        imgUrl: null,
+      })
+      // 歌手头像与简介
+      void musicSdk.kg.singer.getSingerInfo(String(newInfo.singerid)).then((singerInfo) => {
+        if (isUnmountedRef.current) return
+        headerRef.current?.setInfo({
+          name: singerInfo.info.name || newInfo.name,
+          desc: singerInfo.info.desc || '',
+          imgUrl: singerInfo.info.img,
+        })
+      }).catch(() => {})
+      if (loadedRef.current) return
+      loadedRef.current = true
+      loadPage(1)
+    },
+  }), [])
+
+  useEffect(() => {
+    isUnmountedRef.current = false
+    return () => {
+      isUnmountedRef.current = true
+    }
+  }, [])
+
+  const handlePlayList: OnlineListProps['onPlayList'] = (index) => {
+    if (!listDataRef.current.length) return
+    void handlePlay(`kg__singer__${infoRef.current.singerid}`, listDataRef.current, index, `${infoRef.current.name}热门歌曲`)
+  }
+  const handlePlayAll = () => {
+    if (!listDataRef.current.length) return
+    void handlePlay(`kg__singer__${infoRef.current.singerid}`, listDataRef.current, 0, `${infoRef.current.name}热门歌曲`)
+  }
+  const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
+    if (pageRef.current >= allPageRef.current) return
+    listRef.current?.setStatus('loading')
+    loadPage(pageRef.current + 1)
+  }
+
+  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} info={info} onPlayAll={handlePlayAll} />, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+
+  return <OnlineList
+    ref={listRef}
+    onPlayList={handlePlayList}
+    onLoadMore={handleLoadMore}
+    ListHeaderComponent={header}
+  />
+})
