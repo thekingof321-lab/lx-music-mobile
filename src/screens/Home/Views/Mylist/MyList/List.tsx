@@ -5,6 +5,7 @@ import { Icon } from '@/components/common/Icon'
 
 import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
+import { usePlayMusicInfo } from '@/store/player/hook'
 import { createStyle } from '@/utils/tools'
 import { LIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
@@ -28,8 +29,11 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   const theme = useTheme()
   const moreButtonRef = useRef<TouchableOpacity>(null)
   const fetching = useListFetching(item.id)
+  const playMusicInfo = usePlayMusicInfo()
 
   const active = activeId == item.id
+  // 该列表当前有歌曲在播放
+  const playing = playMusicInfo?.listId == item.id
 
   const handleShowMenu = () => {
     if (moreButtonRef.current?.measure) {
@@ -56,6 +60,11 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
           color={active ? theme['c-primary-font-active'] : theme['c-font']}
         >{item.name}</Text>
       </TouchableOpacity>
+      {
+        playing
+          ? <Icon name="play-outline" size={13} color={theme['c-primary']} style={styles.playingIcon} />
+          : null
+      }
       <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
         <Icon name="dots-vertical" color={theme['c-350']} size={12} />
       </TouchableOpacity>
@@ -163,6 +172,9 @@ const styles = createStyle({
   },
   loading: {
     marginLeft: 5,
+  },
+  playingIcon: {
+    marginRight: 2,
   },
   listName: {
     height: '100%',
