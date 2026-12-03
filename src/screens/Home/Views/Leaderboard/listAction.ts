@@ -9,13 +9,13 @@ import { confirmDialog, toMD5, toast } from '@/utils/tools'
 
 const getListId = (id: string) => `board__${id}`
 
-export const handlePlay = async(id: string, list?: LX.Music.MusicInfoOnline[], index = 0) => {
+export const handlePlay = async(id: string, list?: LX.Music.MusicInfoOnline[], index = 0, name?: string) => {
   let isPlayingList = false
   // console.log(list)
   const listId = getListId(id)
   if (!list?.length) list = (await getListDetail(id, 1)).list
   if (list?.length) {
-    await setTempList(listId, [...list])
+    await setTempList(listId, [...list], name)
     void playList(LIST_IDS.TEMP, index)
     isPlayingList = true
   }
@@ -23,10 +23,10 @@ export const handlePlay = async(id: string, list?: LX.Music.MusicInfoOnline[], i
   if (!fullList.length) return
   if (isPlayingList) {
     if (listState.tempListMeta.id == listId) {
-      await setTempList(listId, [...fullList])
+      await setTempList(listId, [...fullList], name)
     }
   } else {
-    await setTempList(listId, [...fullList])
+    await setTempList(listId, [...fullList], name)
     void playList(LIST_IDS.TEMP, index)
   }
 }
