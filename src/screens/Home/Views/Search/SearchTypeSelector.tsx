@@ -7,7 +7,6 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { getSearchSetting } from '@/utils/data'
-import { BorderWidths } from '@/theme'
 
 const SEARCH_TYPE_LIST = [
   'music',
@@ -39,7 +38,7 @@ export default () => {
       {
         list.map(t => (
           <TouchableOpacity style={styles.button} onPress={() => { handleTypeChange(t.id) }} key={t.id}>
-            <Text style={{ ...styles.buttonText, borderBottomColor: type == t.id ? theme['c-primary-background-active'] : 'transparent' }} color={type == t.id ? theme['c-primary-font-active'] : theme['c-font']}>{t.label}</Text>
+            <Text size={type == t.id ? 15 : 14} style={{ ...styles.buttonText, borderWidth: 1, borderColor: type == t.id ? theme['c-primary'] : theme['c-500'], backgroundColor: type == t.id ? theme['c-primary-background-active'] : 'transparent' }} color={type == t.id ? theme['c-primary-font-active'] : theme['c-500']}>{t.label}</Text>
           </TouchableOpacity>
         ))
       }
@@ -60,8 +59,8 @@ const styles = createStyle({
     // height: 38,
     // lineHeight: 38,
     justifyContent: 'center',
-    paddingLeft: 8,
-    paddingRight: 8,
+    paddingLeft: 4,
+    paddingRight: 4,
     // width: 80,
     // backgroundColor: 'rgba(0,0,0,0.1)',
   },
@@ -69,12 +68,12 @@ const styles = createStyle({
     // height: 38,
     // lineHeight: 38,
     textAlign: 'center',
-    paddingLeft: 2,
-    paddingRight: 2,
+    paddingLeft: 8,
+    paddingRight: 8,
     // paddingTop: 10,
-    paddingTop: 3,
-    paddingBottom: 3,
-    borderBottomWidth: BorderWidths.normal3,
+    paddingTop: 4,
+    paddingBottom: 4,
+    borderRadius: 13,
     // width: 80,
   },
 })
