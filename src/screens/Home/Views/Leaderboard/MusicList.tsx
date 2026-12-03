@@ -56,13 +56,13 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const listDetailInfo = boardState.listDetailInfo
     // console.log(boardState.listDetailInfo)
     const now = new Date()
-    const dateStr = `${now.getMonth() + 1}月${now.getDate()}日`
-    // 平台名前2字 + 榜单名 + 日期，如：酷我热歌榜12月3日
+    const dateStr = `${String(now.getFullYear()).slice(2)}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`
+    // 平台名前2字 + 榜单名 + 日期，如：酷我热歌榜 26.12.03
     const boardName = listDetailInfo.source
       ? boardState.boards[listDetailInfo.source]?.list.find(b => b.id == listDetailInfo.id)?.name ?? ''
       : ''
     const sourceName = listDetailInfo.source ? global.i18n.t(`source_real_${listDetailInfo.source}`).slice(0, 2) : ''
-    void handlePlay(listDetailInfo.id, listDetailInfo.list, index, `${sourceName}${boardName}${dateStr}`)
+    void handlePlay(listDetailInfo.id, listDetailInfo.list, index, `${sourceName}${boardName} ${dateStr}`)
   }
   const handleRefresh: OnlineListProps['onRefresh'] = () => {
     const page = 1
