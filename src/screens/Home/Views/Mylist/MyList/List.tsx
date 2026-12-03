@@ -47,13 +47,17 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   return (
     <View style={{ ...styles.listItem, height: ITEM_HEIGHT }}>
       {
-        active
-          ? <Icon style={styles.listActiveIcon} name="chevron-right" size={12} color={theme['c-primary-font']} />
-          : null
+        fetching ? <Loading color={active ? theme['c-primary-font'] : theme['c-font']} style={styles.loading} /> : null
       }
-      { fetching ? <Loading color={active ? theme['c-primary-font'] : theme['c-font']} style={styles.loading} /> : null }
       <TouchableOpacity style={styles.listName} onPress={handlePress}>
-        <Text numberOfLines={1} color={active ? theme['c-primary-font'] : theme['c-font']}>{item.name}</Text>
+        <View style={styles.nameWrap}>
+          <Text numberOfLines={1} color={active ? theme['c-primary-font'] : theme['c-font']}>{item.name}</Text>
+          {
+            active
+              ? <Icon style={styles.dropdownIcon} name="play" size={9} color={theme['c-primary-font']} />
+              : null
+          }
+        </View>
       </TouchableOpacity>
       <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
         <Icon name="dots-vertical" color={theme['c-350']} size={12} />
@@ -152,11 +156,14 @@ const styles = createStyle({
     paddingLeft: 5,
     // borderBottomWidth: BorderWidths.normal,
   },
-  listActiveIcon: {
-    // width: 18,
-    marginLeft: 3,
-    // paddingRight: 5,
-    textAlign: 'center',
+  nameWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+  },
+  dropdownIcon: {
+    marginLeft: 5,
+    transform: [{ rotate: '90deg' }],
   },
   loading: {
     marginLeft: 5,
