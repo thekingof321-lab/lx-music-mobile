@@ -1,11 +1,12 @@
 import { addListMusics, removeListMusics, updateListMusicPosition, updateListMusics } from '@/core/list'
-import { playList, playListById, playNext } from '@/core/player/player'
-import { addTempPlayList } from '@/core/player/tempPlayList'
+import { playList, playListById, playNext, playTempPlayListIndex } from '@/core/player/player'
+import { addTempPlayList, removeTempPlayList } from '@/core/player/tempPlayList'
 import settingState from '@/store/setting/state'
 import { similar, sortInsert, toOldMusicInfo } from '@/utils'
 import { confirmDialog, openUrl, shareMusic, toast } from '@/utils/tools'
 import { addDislikeInfo, hasDislike } from '@/core/dislikeList'
 import playerState from '@/store/player/state'
+import { LIST_IDS } from '@/config/constant'
 
 import type { SelectInfo } from './ListMenu'
 import { type Metadata } from '@/components/MetadataEditModal'
@@ -14,6 +15,10 @@ import { getListMusicSync } from '@/utils/listManage'
 import { clearMusicUrlByMusic } from '@/utils/data'
 
 export const handlePlay = (listId: SelectInfo['listId'], index: SelectInfo['index']) => {
+  if (listId == LIST_IDS.PLAY_LATER) {
+    void playTempPlayListIndex(index)
+    return
+  }
   void playList(listId, index)
 }
 export const handlePlayLater = (listId: SelectInfo['listId'], musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList'], onCancelSelect: () => void) => {
@@ -26,6 +31,16 @@ export const handlePlayLater = (listId: SelectInfo['listId'], musicInfo: SelectI
 }
 
 export const handleRemove = (listId: SelectInfo['listId'], musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList'], onCancelSelect: () => void) => {
+  if (listId == LIST_IDS.PLAY_LATER) { // 从稍后播放队列移除
+    const removeIds = new Set((selectedList.length ? selectedList : [musicInfo]).map(s => s.id))
+    const removeIdx: number[] = []
+    playerState.tempPlayList.forEach((item, index) => {
+      if (removeIds.has(item.musicInfo.id)) removeIdx.push(index)
+    })
+    for (let i = removeIdx.length - 1; i >= 0; i--) removeTempPlayList(removeIdx[i])
+    onCancelSelect()
+    return
+  }
   if (selectedList.length) {
     void confirmDialog({
       message: global.i18n.t('list_remove_music_multi_tip', { num: selectedList.length }),
