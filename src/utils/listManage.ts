@@ -227,6 +227,8 @@ export const listMusicAdd = async(id: string, musicInfos: LX.Music.MusicInfo[], 
     listSet.add(item.id)
     return true
   })
+  // 全部为重复歌曲时跳过（避免无意义的全量列表写盘）
+  if (!musicInfos.length) return []
   switch (addMusicLocationType) {
     case 'top':
       arrUnshift(targetList, musicInfos)
