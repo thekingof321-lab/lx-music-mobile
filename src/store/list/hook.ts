@@ -8,6 +8,10 @@ export const useMyList = () => {
     const lists = [...state.allList]
     lists[0].name = global.i18n.t('list_name_default')
     lists[1].name = global.i18n.t('list_name_love')
+    lists.splice(2, 0, {
+      id: LIST_IDS.PLAY_LATER,
+      name: global.i18n.t('list_name_play_later'),
+    } as LX.List.UserListInfo)
     if (state.tempListMeta.id) {
       lists.push({
         id: LIST_IDS.TEMP,
@@ -22,14 +26,19 @@ export const useMyList = () => {
     const handleMylistUpdated = () => {
       setList(buildLists())
     }
+    const handleTempPlayListChanged = () => {
+      setList(buildLists())
+    }
     const handleConfigUpdate = (keys: Array<keyof LX.AppSetting>) => {
       if (!keys.includes('common.langId')) return
       setList(buildLists())
     }
     global.state_event.on('mylistUpdated', handleMylistUpdated)
+    global.state_event.on('playTempPlayListChanged', handleTempPlayListChanged)
     global.state_event.on('configUpdated', handleConfigUpdate)
     return () => {
       global.state_event.off('mylistUpdated', handleMylistUpdated)
+      global.state_event.off('playTempPlayListChanged', handleTempPlayListChanged)
       global.state_event.off('configUpdated', handleConfigUpdate)
     }
   }, [])
