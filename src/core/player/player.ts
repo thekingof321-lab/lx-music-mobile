@@ -255,7 +255,10 @@ const handlePlay = async() => {
 
   // 播放过的歌曲自动同步到已试听列表（播放历史），不影响当前播放列表上下文
   if (playMusicInfo.listId != LIST_IDS.DEFAULT) {
-    void addListMusics(LIST_IDS.DEFAULT, [musicInfo], settingState.setting['list.addMusicLocationType']).catch(() => {})
+    // 延迟同步：切歌瞬间 JS 线程繁忙（全量列表序列化写盘会造成点击无响应），放到空闲时段执行
+    setTimeout(() => {
+      void addListMusics(LIST_IDS.DEFAULT, [musicInfo], settingState.setting['list.addMusicLocationType']).catch(() => {})
+    }, 3000)
   }
 
   await setStop()
