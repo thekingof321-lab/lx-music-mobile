@@ -12,10 +12,10 @@ export default memo(() => {
   return (
     <Section title={t('setting_about')}>
       <View style={styles.part}>
-        <Text style={styles.text}>本软件开发初衷是为了学习和研究。</Text>
+        <Text style={styles.text}>Linda Music制作初衷是为了个人研究学习和测试，仅供自己玩乐，其他人请勿下载，如有下载请于马上删除。</Text>
       </View>
       <View style={styles.part}>
-        <Text style={styles.text}>By: Gavin 2026年12月</Text>
+        <Text style={styles.text}>By: Gavin，2026年12月。</Text>
       </View>
     </Section>
   )
