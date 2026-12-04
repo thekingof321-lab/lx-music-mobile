@@ -74,9 +74,21 @@ export default () => {
       }
       listRef.current?.loadList(searchState.searchText, searchInfo.current.source, type)
     }
+    const handleSearchQuery = (text: string) => {
+      // 外部跳转搜索：固定为歌/人类型
+      searchInfo.current.searchType = 'music'
+      void saveSearchSetting({ type: 'music' })
+      headerBarRef.current?.setSourceList(searchMusicState.sources, searchInfo.current.source as never)
+      headerBarRef.current?.setText(text)
+      headerBarRef.current?.blur()
+      void addHistoryWord(text)
+      listRef.current?.loadList(text, searchInfo.current.source, 'music')
+    }
+    global.app_event.on('searchQueryText', handleSearchQuery)
     global.app_event.on('searchTypeChanged', handleTypeChange)
 
     return () => {
+      global.app_event.off('searchQueryText', handleSearchQuery)
       global.app_event.off('searchTypeChanged', handleTypeChange)
     }
   }, [])
