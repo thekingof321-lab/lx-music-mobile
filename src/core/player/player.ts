@@ -260,16 +260,20 @@ const handlePlay = async() => {
   if (playMusicInfo.listId != LIST_IDS.DEFAULT) {
     // 延迟同步：切歌瞬间 JS 线程繁忙（全量列表序列化写盘会造成点击无响应），放到空闲时段执行
     setTimeout(() => {
-      void addListMusics(LIST_IDS.DEFAULT, [musicInfo as LX.Music.MusicInfo], settingState.setting['list.addMusicLocationType']).then(() => {
-        // 上限裁剪：超过最大数量时移除最早加入的歌曲
-        const list = getListMusicSync(LIST_IDS.DEFAULT)
-        if (list.length <= DEFAULT_LIST_MAX_LENGTH) return
-        const overflow = list.length - DEFAULT_LIST_MAX_LENGTH
-        const ids = settingState.setting['list.addMusicLocationType'] == 'top'
-          ? list.slice(list.length - overflow).map(m => m.id)
-          : list.slice(0, overflow).map(m => m.id)
-        void removeListMusics(LIST_IDS.DEFAULT, ids).catch(() => {})
-      }).catch(() => {})
+      // 已试听列表按播放先后排序（最新在第 1 位）；重听旧歌先移除再添加，使其回到第 1 位
+      const existed = getListMusicSync(LIST_IDS.DEFAULT).some(m => m.id == musicInfo.id)
+      const add = () => {
+        void addListMusics(LIST_IDS.DEFAULT, [musicInfo as LX.Music.MusicInfo], 'top').then(() => {
+          // 上限裁剪：超过最大数量时移除最早加入的歌曲
+          const list = getListMusicSync(LIST_IDS.DEFAULT)
+          if (list.length <= DEFAULT_LIST_MAX_LENGTH) return
+          const overflow = list.length - DEFAULT_LIST_MAX_LENGTH
+          const ids = list.slice(list.length - overflow).map(m => m.id)
+          void removeListMusics(LIST_IDS.DEFAULT, ids).catch(() => {})
+        }).catch(() => {})
+      }
+      if (existed) void removeListMusics(LIST_IDS.DEFAULT, [musicInfo.id]).then(add).catch(add)
+      else add()
     }, 3000)
   }
 
@@ -446,7 +450,9 @@ export const playNext = async(isAutoToggle = false): Promise<void> => {
     // 当前播放的歌来自队列时，先把它从队列移除（播完才删），再播队列下一首
     const curPlayMusicInfo = playerState.playMusicInfo
     if (curPlayMusicInfo.isTempPlay && curPlayMusicInfo.musicInfo) {
-      const idx = playerState.tempPlayList.findIndex(item => item.musicInfo.id == curPlayMusicInfo.musicInfo!.id)
+      // 优先按引用精确匹配正在播的那条（队列可能存在重复歌曲）
+      let idx = playerState.tempPlayList.findIndex(item => item.musicInfo === curPlayMusicInfo.musicInfo)
+      if (idx < 0) idx = playerState.tempPlayList.findIndex(item => item.musicInfo.id == curPlayMusicInfo.musicInfo!.id)
       if (idx > -1) removeTempPlayList(idx)
     }
     const playMusicInfo = playerState.tempPlayList[0]
