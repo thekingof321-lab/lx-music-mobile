@@ -315,7 +315,7 @@ const defaultThemes = [
   },
   {
     id: 'heibie_xuanwu',
-    name: '嘿鳖炫乌',
+    name: '嘿鳖发乌',
     isDark: true,
     config: {
       primary: 'rgb(190, 190, 190)',
