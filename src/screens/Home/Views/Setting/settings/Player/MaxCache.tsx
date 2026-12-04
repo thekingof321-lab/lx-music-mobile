@@ -8,7 +8,6 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
 import Text from '@/components/common/Text'
-import { temporaryDirectoryPath } from '@/utils/fs'
 
 const MAX_SIZE = 1024 * 1024 * 1024
 export default memo(() => {
@@ -44,10 +43,9 @@ export default memo(() => {
         keyboardType="number-pad"
         placeholder={t('setting_play_cache_size_no_cache')} />
       <View style={styles.pathContent}>
-        <Text style={styles.pathLabel}>内部缓存路径</Text>
-        <Text style={styles.pathText}>{temporaryDirectoryPath}</Text>
-        <Text style={styles.pathLabel}>外部缓存路径</Text>
-        <Text style={styles.pathText}>{RNFS.ExternalCachesDirectoryPath}</Text>
+        <Text style={styles.pathLabel}>歌曲缓存路径（长按文字可选择复制）</Text>
+        <Text selectable style={styles.pathText}>{RNFS.DocumentDirectoryPath + '/TrackPlayer'}</Text>
+        <Text style={styles.pathLabel}>提示：缓存为播放器分片文件，拉出来无法直接当完整歌曲播放；想保存歌曲请用列表里的下载功能</Text>
       </View>
     </View>
   )
