@@ -4288,7 +4288,7 @@ export default [
   },
   {
     "id": "heibie_xuanwu",
-    "name": "嘿鳖炫乌",
+    "name": "嘿鳖发乌",
     "isDark": true,
     "isCustom": false,
     "config": {
