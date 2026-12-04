@@ -23,6 +23,7 @@ export interface ListMenuProps {
   onCopyName: (selectInfo: SelectInfo) => void
   onChangePosition: (selectInfo: SelectInfo) => void
   onToggleSource: (selectInfo: SelectInfo) => void
+  onMusicQuality: (selectInfo: SelectInfo) => void
   onMusicSourceDetail: (selectInfo: SelectInfo) => void
   onRemoveCache: (selectInfo: SelectInfo) => void
   onDislikeMusic: (selectInfo: SelectInfo) => void
@@ -76,6 +77,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       { action: 'move', label: t('move_to') },
       { action: 'changePosition', label: t('change_position') },
       { action: 'toggleSource', label: t('toggle_source') },
+      { action: 'musicQuality', label: '歌曲音质' },
       { action: 'copyName', label: t('copy_name') },
       { action: 'musicSourceDetail', disabled: isLocal, label: t('music_source_detail') },
       { action: 'removeCache', disabled: !has_url_cache, label: t('list_remove_cache') },
@@ -140,6 +142,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       case 'toggleSource':
         props.onToggleSource(selectInfo)
         // setVIsibleMusicPosition(true)
+        break
+      case 'musicQuality':
+        props.onMusicQuality(selectInfo)
         break
       case 'musicSourceDetail':
         props.onMusicSourceDetail(selectInfo)
