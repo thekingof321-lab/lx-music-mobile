@@ -28,6 +28,10 @@ import { checkIgnoringBatteryOptimization, checkNotificationPermission, debounce
 import { LIST_IDS } from '@/config/constant'
 import { addListMusics, removeListMusics } from '@/core/list'
 import { addDislikeInfo } from '@/core/dislikeList'
+import { getListMusicSync } from '@/utils/listManage'
+
+// 已试听列表最大歌曲数，超出自动移除最早加入的歌曲
+const DEFAULT_LIST_MAX_LENGTH = 3000
 
 // import { checkMusicFileAvailable } from '@renderer/utils/music'
 
@@ -257,7 +261,16 @@ const handlePlay = async() => {
   if (playMusicInfo.listId != LIST_IDS.DEFAULT) {
     // 延迟同步：切歌瞬间 JS 线程繁忙（全量列表序列化写盘会造成点击无响应），放到空闲时段执行
     setTimeout(() => {
-      void addListMusics(LIST_IDS.DEFAULT, [musicInfo], settingState.setting['list.addMusicLocationType']).catch(() => {})
+      void addListMusics(LIST_IDS.DEFAULT, [musicInfo as LX.Music.MusicInfo], settingState.setting['list.addMusicLocationType']).then(() => {
+        // 上限裁剪：超过最大数量时移除最早加入的歌曲
+        const list = getListMusicSync(LIST_IDS.DEFAULT)
+        if (list.length <= DEFAULT_LIST_MAX_LENGTH) return
+        const overflow = list.length - DEFAULT_LIST_MAX_LENGTH
+        const ids = settingState.setting['list.addMusicLocationType'] == 'top'
+          ? list.slice(list.length - overflow).map(m => m.id)
+          : list.slice(0, overflow).map(m => m.id)
+        void removeListMusics(LIST_IDS.DEFAULT, ids).catch(() => {})
+      }).catch(() => {})
     }, 3000)
   }
 
@@ -410,6 +423,17 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
 const handlePlayNext = async(playMusicInfo: LX.Player.PlayMusicInfo) => {
   setPlayMusicInfo(playMusicInfo.listId, playMusicInfo.musicInfo, playMusicInfo.isTempPlay)
   await handlePlay()
+}
+
+/**
+ * 播放稍后播放列表中指定位置的歌曲（播放后从列表中移除）
+ * @param index 歌曲位置
+ */
+export const playTempPlayListIndex = async(index: number): Promise<void> => {
+  const playMusicInfo = playerState.tempPlayList[index]
+  if (!playMusicInfo) return
+  removeTempPlayList(index)
+  await handlePlayNext(playMusicInfo)
 }
 /**
  * 下一曲
