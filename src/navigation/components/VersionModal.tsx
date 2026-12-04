@@ -1,10 +1,10 @@
 import { useMemo, useState, useEffect, memo } from 'react'
-import { View, ScrollView } from 'react-native'
+import { View, ScrollView, Linking } from 'react-native'
 
 import { compareVer, sizeFormate } from '@/utils'
+import { toast } from '@/utils/tools'
 
 import Button from '@/components/common/Button'
-import { updateApp } from '@/utils/version'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { type VersionInfo } from '@/store/version/state'
@@ -12,7 +12,10 @@ import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useVersionDownloadProgressUpdated, useVersionInfo, useVersionInfoIgnoreVersionUpdated } from '@/store/version/hook'
 import ModalContent from './ModalContent'
-import { checkUpdate, downloadUpdate, hideModal, setIgnoreVersion } from '@/core/version'
+import { checkUpdate, hideModal, setIgnoreVersion } from '@/core/version'
+
+// Linda音乐：应用内下载（RNFS + installApk）在部分机型上崩溃，改为调起系统浏览器下载
+const APK_DOWNLOAD_URL = 'https://lindamusic-apk.app.workbuddy.host/LindaMusic.apk?sharecode=MWEY7MLUZ4'
 
 const VersionItem = ({ version, desc }: VersionInfo) => {
   return (
@@ -93,7 +96,8 @@ const VersionModal = ({ componentId }: { componentId: string }) => {
       setTitle(t('version_title_latest'))
       setTip('')
       ignoreBtnConfig.show = false
-      setConfirmBtn({ text: t('version_btn_new'), show: false, disabled: true })
+      // 即使已是最新，也提供手动下载安装包入口
+      setConfirmBtn({ text: t('version_btn_download_pkg'), show: true, disabled: false })
       setCloseBtnText(t('version_btn_close'))
     } else if (versionInfo.isUnknown) {
       setTitle(t('version_title_unknown'))
@@ -164,13 +168,16 @@ const VersionModal = ({ componentId }: { componentId: string }) => {
   }
 
   const handleConfirm = () => {
-    if (versionInfo.isLatest || versionInfo.isUnknown) {
+    if (versionInfo.isUnknown) {
       void checkUpdate()
-    } else if (versionInfo.status == 'downloaded') {
-      void updateApp()
-    } else if (versionInfo.status == 'idle' || versionInfo.status == 'error') {
-      downloadUpdate()
+      return
     }
+    // 统一调起系统浏览器下载 APK（避开应用内下载崩溃问题）
+    void Linking.openURL(APK_DOWNLOAD_URL).then(() => {
+      hideModal(componentId)
+    }).catch(() => {
+      toast('打开浏览器失败，请手动访问下载站')
+    })
   }
 
   return (
