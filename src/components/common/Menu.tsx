@@ -59,6 +59,7 @@ interface Props<M extends Menus = Menus> {
   height?: number
   fontSize?: number
   center?: boolean
+  screenCenter?: boolean
   activeId?: M[number]['action'] | null
 }
 
@@ -73,6 +74,7 @@ const Menu = ({
   activeId,
   fontSize = 15,
   center = false,
+  screenCenter = false,
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
@@ -113,8 +115,14 @@ const Menu = ({
     } else {
       frameStyle.right = windowSize.width - buttonPosition.x - buttonPosition.w
     }
+    // 长按唤出时在屏幕中央显示
+    if (screenCenter) {
+      delete frameStyle.right
+      frameStyle.top = Math.max(20, (windowSize.height - menuHeight) / 2)
+      frameStyle.left = Math.max(10, (windowSize.width - menuWidth) / 2)
+    }
     return frameStyle
-  }, [menus.length, menuItemStyle, buttonPosition, windowSize])
+  }, [menus.length, menuItemStyle, buttonPosition, windowSize, screenCenter])
 
   const menuPress = (menu: Menus[number]) => {
     // if (menu.disabled) return
@@ -175,11 +183,13 @@ export interface MenuProps<M extends Menus = Menus> {
   height?: number
   fontSize?: number
   center?: boolean
+  screenCenter?: boolean
   activeId?: M[number]['action'] | null
 }
 
 export interface MenuType {
   show: (position: Position, menuSize?: MenuSize) => void
+  showCenter: (position: Position, menuSize?: MenuSize) => void
   hide: () => void
 }
 
@@ -188,11 +198,19 @@ const Component = <M extends Menus>({ menus, width, height, activeId, onHide, on
   const modalRef = useRef<ModalType>(null)
   const [position, setPosition] = useState<Position>({ w: 0, h: 0, x: 0, y: 0 })
   const [menuSize, setMenuSize] = useState<MenuSize>({ })
+  const [screenCenter, setScreenCenter] = useState(false)
   const hide = () => {
     modalRef.current?.setVisible(false)
   }
   useImperativeHandle(ref, () => ({
     show(newPosition, menuSize) {
+      setScreenCenter(false)
+      setPosition(newPosition)
+      if (menuSize) setMenuSize(menuSize)
+      modalRef.current?.setVisible(true)
+    },
+    showCenter(newPosition, menuSize) {
+      setScreenCenter(true)
       setPosition(newPosition)
       if (menuSize) setMenuSize(menuSize)
       modalRef.current?.setVisible(true)
@@ -204,7 +222,7 @@ const Component = <M extends Menus>({ menus, width, height, activeId, onHide, on
 
   return (
     <Modal onHide={onHide} ref={modalRef}>
-      <Menu menus={menus} width={width} height={height} activeId={activeId} buttonPosition={position} menuSize={menuSize} onPress={onPress} onHide={hide} fontSize={fontSize} center={center} />
+      <Menu menus={menus} width={width} height={height} activeId={activeId} buttonPosition={position} menuSize={menuSize} onPress={onPress} onHide={hide} fontSize={fontSize} center={center} screenCenter={screenCenter} />
     </Modal>
   )
 }
