@@ -7,7 +7,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { createStyle } from '@/utils/tools'
-import { LIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { LIST_SCROLL_POSITION_KEY, LIST_IDS } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { setActiveList } from '@/core/list'
 import Text from '@/components/common/Text'
@@ -33,7 +33,8 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
 
   const active = activeId == item.id
   // 该列表当前有歌曲在播放
-  const playing = playMusicInfo?.listId == item.id
+  // 播放稍后播放队列歌曲时，箭头指向稍后播放列表而非歌曲来源列表
+  const playing = playMusicInfo?.isTempPlay ? item.id == LIST_IDS.PLAY_LATER : playMusicInfo?.listId == item.id
 
   const handleShowMenu = () => {
     if (moreButtonRef.current?.measure) {
