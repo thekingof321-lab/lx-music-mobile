@@ -6,6 +6,7 @@ import { getIgnoreVersion, getIgnoreVersionFailTipTime, saveIgnoreVersion, saveI
 import { showVersionModal } from '@/navigation'
 import { Navigation } from 'react-native-navigation'
 import { toast } from '@/utils/tools'
+import { showAnnouncement, type AppAnnouncement } from '@/core/announcement'
 
 export const showModal = () => {
   if (versionState.showModal) return
@@ -22,13 +23,16 @@ export const hideModal = (componentId: string) => {
 export const checkUpdate = async() => {
   versionActions.setVersionInfo({ status: 'checking' })
   let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo }
+  let announcementShown = false
   try {
-    const { version, desc, history } = await getVersionInfo()
+    const { version, desc, history, announcement } = await getVersionInfo() as (typeof versionInfo.newVersion & { announcement?: AppAnnouncement })
     versionInfo.newVersion = {
       version,
       desc,
       history,
     }
+    // 服务器公告：同一 id 只弹一次；弹过则本轮不再重复弹更新窗（公告内容已引导去设置下载）
+    announcementShown = await showAnnouncement(announcement)
   } catch (err) {
     versionInfo.newVersion = {
       version: '0.0.0',
@@ -60,7 +64,7 @@ export const checkUpdate = async() => {
       if (Date.now() - time < 7 * 86400000) return
       saveIgnoreVersionFailTipTime(Date.now())
       toast(global.i18n.t('version_tip_unknown'))
-    } else if (versionInfo.newVersion.version != await getIgnoreVersion()) {
+    } else if (!announcementShown && versionInfo.newVersion.version != await getIgnoreVersion()) {
       showModal()
     }
   }
