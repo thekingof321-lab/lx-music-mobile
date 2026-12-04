@@ -1,11 +1,14 @@
 import { memo, useMemo } from 'react'
 import { View } from 'react-native'
 
+import RNFS from 'react-native-fs'
 import InputItem, { type InputItemProps } from '../../components/InputItem'
 import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
+import Text from '@/components/common/Text'
+import { temporaryDirectoryPath } from '@/utils/fs'
 
 const MAX_SIZE = 1024 * 1024 * 1024
 export default memo(() => {
@@ -40,6 +43,12 @@ export default memo(() => {
         onChanged={setSize}
         keyboardType="number-pad"
         placeholder={t('setting_play_cache_size_no_cache')} />
+      <View style={styles.pathContent}>
+        <Text style={styles.pathLabel}>内部缓存路径</Text>
+        <Text style={styles.pathText}>{temporaryDirectoryPath}</Text>
+        <Text style={styles.pathLabel}>外部缓存路径</Text>
+        <Text style={styles.pathText}>{RNFS.ExternalCachesDirectoryPath}</Text>
+      </View>
     </View>
   )
 })
@@ -47,6 +56,19 @@ export default memo(() => {
 const styles = createStyle({
   content: {
     marginTop: 10,
+  },
+  pathContent: {
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  pathLabel: {
+    fontSize: 12,
+    color: 'rgba(0,0,0,0.5)',
+    marginBottom: 2,
+  },
+  pathText: {
+    fontSize: 12,
+    marginBottom: 6,
   },
 })
 
