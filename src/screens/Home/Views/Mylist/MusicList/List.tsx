@@ -1,4 +1,5 @@
-import { playList } from '@/core/player/player'
+import { playList, playTempPlayListIndex } from '@/core/player/player'
+import { LIST_IDS } from '@/config/constant'
 import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 
@@ -107,6 +108,17 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       isUpdateingList = true
       setList([])
       currentListIdRef.current = id
+      if (id == LIST_IDS.PLAY_LATER) { // 稍后播放列表数据来自播放队列
+        requestAnimationFrame(() => {
+          if (currentListIdRef.current != id) return
+          selectedListRef.current = []
+          setSelectedList([])
+          setList(playerState.tempPlayList.map(item => item.musicInfo) as LX.List.ListMusics)
+          isUpdateingList = false
+          listFirstScrollRef.current = true
+        })
+        return
+      }
       void Promise.all([getListMusics(id), getListPosition(id)]).then(([list, position]) => {
         requestAnimationFrame(() => {
           if (currentListIdRef.current != id) return
@@ -166,12 +178,21 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       } else void getListPrevSelectId().then(updateList)
     } else void getListPrevSelectId().then(updateList)
 
+    const handleTempPlayListChanged = () => {
+      if (currentListIdRef.current != LIST_IDS.PLAY_LATER) return
+      selectedListRef.current = []
+      setSelectedList([])
+      setList(playerState.tempPlayList.map(item => item.musicInfo) as LX.List.ListMusics)
+    }
+
     global.state_event.on('mylistToggled', updateList)
+    global.state_event.on('playTempPlayListChanged', handleTempPlayListChanged)
     global.app_event.on('myListMusicUpdate', handleChange)
     global.app_event.on('jumpListPosition', handleJumpPosition)
 
     return () => {
       global.state_event.off('mylistToggled', updateList)
+      global.state_event.off('playTempPlayListChanged', handleTempPlayListChanged)
       global.app_event.off('myListMusicUpdate', handleChange)
       global.app_event.off('jumpListPosition', handleJumpPosition)
     }
@@ -179,6 +200,11 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
 
   const activeIndex = usePlayIndex()
   const handlePlay = (index: number) => {
+    if (listState.activeListId == LIST_IDS.PLAY_LATER) {
+      // 稍后播放列表：播放指定歌曲并把它从队列中移除
+      void playTempPlayListIndex(index)
+      return
+    }
     void playList(listState.activeListId, index)
   }
 
