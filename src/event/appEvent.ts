@@ -170,6 +170,13 @@ export class AppEvent extends Event {
     this.emit('searchTypeChanged', type)
   }
 
+  /**
+   * 外部发起搜索（如播放详情页点击歌名跳转）
+   */
+  searchQueryText(text: string) {
+    this.emit('searchQueryText', text)
+  }
+
   jumpListPosition() {
     if (commonState.navActiveId == 'nav_love') {
       this.emit('jumpListPosition')
