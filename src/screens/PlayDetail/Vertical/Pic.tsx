@@ -110,20 +110,27 @@ export default ({ componentId }: { componentId: string }) => {
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity style={styles.nameBtn} onPress={openSinger} disabled={!musicInfo.singer}>
-        <Text style={{ ...styles.singerText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.singer}</Text>
-        <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.nameBtn} onPress={openSong} disabled={!musicInfo.name}>
-        <Text style={{ ...styles.songText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.name}</Text>
-        <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
-      </TouchableOpacity>
+      <View style={styles.nameRow}>
+        <TouchableOpacity onPress={openSinger} disabled={!musicInfo.singer}>
+          <View style={styles.nameBtn}>
+            <Text style={{ ...styles.nameText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.singer}</Text>
+            <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+          </View>
+        </TouchableOpacity>
+        <Text style={{ ...styles.nameText, color: theme['c-font'] }}>　　</Text>
+        <TouchableOpacity onPress={openSong} disabled={!musicInfo.name}>
+          <View style={styles.nameBtn}>
+            <Text style={{ ...styles.nameText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.name}</Text>
+            <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+          </View>
+        </TouchableOpacity>
+      </View>
       <View style={{ ...styles.content, elevation: animated ? 3 : 0 }}>
         <Image url={pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={style} />
       </View>
       <TouchableOpacity style={styles.albumBtn} onPress={openAlbum} disabled={!musicInfo.album}>
         <Text style={{ ...styles.albumLabel, color: theme['c-font-label'] }}>专辑名</Text>
-        <View style={styles.nameRow}>
+        <View style={styles.albumNameRow}>
           <Text style={{ ...styles.albumText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.album}</Text>
           <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
         </View>
@@ -140,25 +147,23 @@ const styles = createStyle({
     alignItems: 'center',
     // backgroundColor: 'rgba(0,0,0,0.1)',
   },
-  nameBtn: {
-    maxWidth: '80%',
+  nameRow: {
+    maxWidth: '92%',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  nameBtn: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 2,
     paddingVertical: 3,
   },
-  nameRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  singerText: {
-    fontSize: 20,
+  nameText: {
+    fontSize: 17,
     fontWeight: '600',
-  },
-  songText: {
-    fontSize: 16,
   },
   triText: {
     fontSize: 9,
@@ -179,6 +184,11 @@ const styles = createStyle({
   },
   albumLabel: {
     fontSize: 11,
+  },
+  albumNameRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   albumText: {
     fontSize: 15,
