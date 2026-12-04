@@ -62,13 +62,17 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
     listRef.current?.setIsMultiSelectMode(false)
   }
 
-  const showMenu = (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => {
+  const showMenu = (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position, center = false) => {
     listMenuRef.current?.show({
       musicInfo,
       index,
       single: false,
       selectedList: listRef.current!.getSelectedList(),
-    }, position)
+    }, position, center)
+  }
+  const handleMenuMultiSelect = (info: SelectInfo) => {
+    hancelMultiSelect()
+    listRef.current?.selectIndex(info.index)
   }
   const handleAddMusic = (info: SelectInfo) => {
     if (info.selectedList.length) {
@@ -105,6 +109,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
       <ListMusicMultiAdd ref={listMusicMultiAddRef} onAdded={() => { hancelExitSelect() }} />
       <ListMenu
         ref={listMenuRef}
+        onMultiSelect={handleMenuMultiSelect}
         onPlay={info => { handlePlay(info.musicInfo) }}
         onPlayLater={info => { hancelExitSelect(); handlePlayLater(info.musicInfo, info.selectedList, hancelExitSelect) }}
         onCopyName={info => { handleShare(info.musicInfo) }}
