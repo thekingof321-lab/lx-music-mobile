@@ -51,6 +51,7 @@ const QualityRow = ({ label, size, tag, highlight, theme }: {
 }
 
 export default forwardRef<MusicQualityModalType, {}>((props, ref) => {
+  const theme = useTheme()
   const alertRef = useRef<ConfirmAlertType>(null)
   const selectedInfo = useRef<MusicQualitySelectInfo | null>(null)
   const [visible, setVisible] = useState(false)
