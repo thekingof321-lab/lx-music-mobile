@@ -16,7 +16,6 @@ import {
   removePlayedList,
 } from '@/core/player/playedList'
 import {
-  clearTempPlayeList,
   removeTempPlayList,
 } from '@/core/player/tempPlayList'
 import { getMusicUrl, getPicPath, getLyricInfo } from '@/core/music'
@@ -298,7 +297,7 @@ export const playListById = async(listId: string, id: string) => {
   if (!musicInfo) return
   setPlayMusicInfo(listId, musicInfo)
   if (settingState.setting['player.isAutoCleanPlayedList'] || prevListId != listId) clearPlayedList()
-  clearTempPlayeList()
+  // 保留稍后播放队列：新点的歌播完后优先播放队列，队列播完再回到当前列表
   await handlePlay()
 }
 
@@ -312,7 +311,7 @@ export const playList = async(listId: string, index: number) => {
   setPlayListId(listId)
   setPlayMusicInfo(listId, getList(listId)[index])
   if (settingState.setting['player.isAutoCleanPlayedList'] || prevListId != listId) clearPlayedList()
-  clearTempPlayeList()
+  // 保留稍后播放队列：新点的歌播完后优先播放队列，队列播完再回到当前列表
   await handlePlay()
 }
 
@@ -337,8 +336,11 @@ export const resetRandomNextMusicInfo = () => {
 
 export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | null> => {
   if (playerState.tempPlayList.length) { // 如果稍后播放列表存在歌曲则直接播放改列表的歌曲
-    const playMusicInfo = playerState.tempPlayList[0]
-    return playMusicInfo
+    // 跳过队列中正在播放的那首（播完才移除）
+    let idx = 0
+    const curMusicInfo = playerState.playMusicInfo.musicInfo
+    if (playerState.playMusicInfo.isTempPlay && curMusicInfo && playerState.tempPlayList[0].musicInfo.id == curMusicInfo.id) idx = 1
+    return idx < playerState.tempPlayList.length ? playerState.tempPlayList[idx] : null
   }
 
   if (playerState.playMusicInfo.musicInfo == null) return null
@@ -426,13 +428,12 @@ const handlePlayNext = async(playMusicInfo: LX.Player.PlayMusicInfo) => {
 }
 
 /**
- * 播放稍后播放列表中指定位置的歌曲（播放后从列表中移除）
+ * 播放稍后播放列表中指定位置的歌曲（播完后由下一曲逻辑自动从队列移除）
  * @param index 歌曲位置
  */
 export const playTempPlayListIndex = async(index: number): Promise<void> => {
   const playMusicInfo = playerState.tempPlayList[index]
   if (!playMusicInfo) return
-  removeTempPlayList(index)
   await handlePlayNext(playMusicInfo)
 }
 /**
@@ -442,10 +443,18 @@ export const playTempPlayListIndex = async(index: number): Promise<void> => {
  */
 export const playNext = async(isAutoToggle = false): Promise<void> => {
   if (playerState.tempPlayList.length) { // 如果稍后播放列表存在歌曲则直接播放改列表的歌曲
+    // 当前播放的歌来自队列时，先把它从队列移除（播完才删），再播队列下一首
+    const curPlayMusicInfo = playerState.playMusicInfo
+    if (curPlayMusicInfo.isTempPlay && curPlayMusicInfo.musicInfo) {
+      const idx = playerState.tempPlayList.findIndex(item => item.musicInfo.id == curPlayMusicInfo.musicInfo!.id)
+      if (idx > -1) removeTempPlayList(idx)
+    }
     const playMusicInfo = playerState.tempPlayList[0]
-    removeTempPlayList(0)
-    await handlePlayNext(playMusicInfo)
-    return
+    if (playMusicInfo) {
+      await handlePlayNext(playMusicInfo)
+      return
+    }
+    // 队列刚好播空，继续往下走原列表播放逻辑
   }
 
   const playMusicInfo = playerState.playMusicInfo
