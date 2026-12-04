@@ -39,9 +39,9 @@ const usePlayIndex = (currentList: LX.List.ListMusics) => {
   const playInfo = usePlayInfo()
 
   return useMemo(() => {
-    // 稍后播放视图：正在播放队列歌曲时按歌曲 id 在队列中定位（必须在依赖中包含播放信息，否则切歌后标志丢失）
-    if (activeListId == LIST_IDS.PLAY_LATER) {
-      if (playMusicInfo.isTempPlay && playMusicInfo.musicInfo) {
+    // 正在播放稍后播放队列歌曲：仅在稍后播放视图显示标志，其它列表不显示
+    if (playMusicInfo.isTempPlay) {
+      if (activeListId == LIST_IDS.PLAY_LATER && playMusicInfo.musicInfo) {
         return currentList.findIndex(m => m.id == playMusicInfo.musicInfo!.id)
       }
       return -1
@@ -272,8 +272,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   const handleLongPress = (item: LX.Music.MusicInfo, index: number) => {
-    if (isMultiSelectModeRef.current) return
-    // 长按弹出歌曲菜单（屏幕居中显示），多选改为通过菜单中的「多选」进入
+    // 长按弹出歌曲菜单（屏幕居中显示）；多选状态下同样可长按唤出菜单
     onShowMenu(item, index, { x: 0, y: 0, w: 0, h: 0 }, true)
   }
 
