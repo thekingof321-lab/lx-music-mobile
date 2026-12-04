@@ -38,8 +38,11 @@ const usePlayIndex = () => {
   const playInfo = usePlayInfo()
 
   const playIndex = useMemo(() => {
-    return playMusicInfo.listId == activeListId ? playInfo.playIndex : -1
-  }, [activeListId, playInfo.playIndex, playMusicInfo.listId])
+    if (playMusicInfo.listId == activeListId) return playInfo.playIndex
+    // 稍后播放视图：正在播放队列歌曲时标记 -2，由调用方按歌曲 id 定位
+    if (activeListId == LIST_IDS.PLAY_LATER && playMusicInfo.isTempPlay && playMusicInfo.musicInfo) return -2
+    return -1
+  }, [activeListId, playInfo.playIndex, playMusicInfo.listId, playMusicInfo.isTempPlay, playMusicInfo.musicInfo])
 
   return playIndex
 }
@@ -198,7 +201,12 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     }
   }, [])
 
-  const activeIndex = usePlayIndex()
+  const activeIndexRaw = usePlayIndex()
+  const activeIndex = useMemo(() => {
+    if (activeIndexRaw != -2) return activeIndexRaw
+    // 稍后播放视图：正在播放的歌曲按 id 在队列中定位
+    return currentList.findIndex(m => m.id == playerState.playMusicInfo.musicInfo?.id)
+  }, [activeIndexRaw, currentList])
   const handlePlay = (index: number) => {
     if (listState.activeListId == LIST_IDS.PLAY_LATER) {
       // 稍后播放列表：播放指定歌曲并把它从队列中移除
