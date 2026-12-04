@@ -1,21 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { View, TouchableOpacity } from 'react-native'
 // import { useLayout } from '@/utils/hooks'
-import { createStyle } from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import { useNavigationComponentDidAppear } from '@/navigation'
+import { useNavigationComponentDidAppear, navigations } from '@/navigation'
 import { HEADER_HEIGHT } from './components/Header'
 import Image from '@/components/common/Image'
+import Text from '@/components/common/Text'
 import { useStatusbarHeight } from '@/store/common/hook'
 import commonState from '@/store/common/state'
+import { useTheme } from '@/store/theme/hook'
+import musicSdk from '@/utils/musicSdk'
 
 
 export default ({ componentId }: { componentId: string }) => {
   const musicInfo = usePlayerMusicInfo()
   const { width: winWidth, height: winHeight } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
+  const theme = useTheme()
 
   const [animated, setAnimated] = useState(!!commonState.componentIds.playDetail)
   const [pic, setPic] = useState(musicInfo.pic)
@@ -29,7 +33,7 @@ export default ({ componentId }: { componentId: string }) => {
   // console.log('render pic')
 
   const style = useMemo(() => {
-    const imgWidth = Math.min(winWidth * 0.8, (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.5)
+    const imgWidth = Math.min(winWidth * 0.8, (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.44)
     return {
       width: imgWidth,
       height: imgWidth,
@@ -37,11 +41,63 @@ export default ({ componentId }: { componentId: string }) => {
     }
   }, [statusBarHeight, winHeight, winWidth])
 
+  // 点击歌手名：搜索该歌手（酷狗源），进入第一个匹配的歌手主页
+  const openSinger = () => {
+    const name = musicInfo.singer
+    if (!name) return
+    toast('正在查找歌手...')
+    void musicSdk.kg.singer.search(name, 1, 20).then(({ list }) => {
+      if (!list.length) {
+        toast('未找到该歌手')
+        return
+      }
+      const target = list.find(s => s.name == name) ?? list[0]
+      navigations.pushSingerDetailScreen(commonState.componentIds.home!, {
+        singerid: target.singerid,
+        name: target.name,
+      })
+    }).catch(() => {
+      toast('查找歌手失败')
+    })
+  }
+
+  // 点击专辑名：搜索该专辑（酷狗源），进入匹配的专辑详情
+  const openAlbum = () => {
+    const albumName = musicInfo.album
+    if (!albumName) return
+    toast('正在查找专辑...')
+    void musicSdk.kg.album.search(albumName, 1, 20).then(({ list }) => {
+      if (!list.length) {
+        toast('未找到该专辑')
+        return
+      }
+      // 优先精确匹配专辑名，其次包含匹配，最后取第一条
+      const target = list.find(a => a.name == albumName)
+        ?? list.find(a => a.name.includes(albumName) || albumName.includes(a.name))
+        ?? list[0]
+      navigations.pushAlbumDetailScreen(commonState.componentIds.home!, {
+        id: target.albumId,
+        name: target.name,
+        author: target.author,
+        img: target.img,
+      })
+    }).catch(() => {
+      toast('查找专辑失败')
+    })
+  }
+
   return (
     <View style={styles.container}>
+      <TouchableOpacity style={styles.singerBtn} onPress={openSinger} disabled={!musicInfo.singer}>
+        <Text style={{ ...styles.singerText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.singer}</Text>
+      </TouchableOpacity>
       <View style={{ ...styles.content, elevation: animated ? 3 : 0 }}>
         <Image url={pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={style} />
       </View>
+      <TouchableOpacity style={styles.albumBtn} onPress={openAlbum} disabled={!musicInfo.album}>
+        <Text style={{ ...styles.albumLabel, color: theme['c-font-label'] }}>专辑名</Text>
+        <Text style={{ ...styles.albumText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.album}</Text>
+      </TouchableOpacity>
     </View>
   )
 }
@@ -54,9 +110,36 @@ const styles = createStyle({
     alignItems: 'center',
     // backgroundColor: 'rgba(0,0,0,0.1)',
   },
+  singerBtn: {
+    maxWidth: '80%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  singerText: {
+    fontSize: 20,
+    fontWeight: '600',
+  },
   content: {
     // elevation: 3,
     backgroundColor: 'rgba(0,0,0,0)',
     borderRadius: 4,
+  },
+  albumBtn: {
+    maxWidth: '80%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 2,
+  },
+  albumLabel: {
+    fontSize: 11,
+  },
+  albumText: {
+    fontSize: 15,
+    marginTop: 2,
   },
 })
