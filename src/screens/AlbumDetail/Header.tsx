@@ -118,6 +118,7 @@ const styles = createStyle({
   },
   controlBtnText: {
     fontSize: 13,
+    textAlign: 'center',
     paddingTop: 6,
     paddingBottom: 6,
   },
