@@ -5,7 +5,7 @@ import { createStyle, toast } from '@/utils/tools'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import { useNavigationComponentDidAppear, navigations } from '@/navigation'
+import { useNavigationComponentDidAppear, navigations, pop } from '@/navigation'
 import { HEADER_HEIGHT } from './components/Header'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
@@ -13,7 +13,17 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import commonState from '@/store/common/state'
 import { useTheme } from '@/store/theme/hook'
 import musicSdk from '@/utils/musicSdk'
+import searchState from '@/store/search/state'
+import searchActions from '@/store/search/action'
+import { setNavActiveId } from '@/core/common'
+import { saveSearchSetting } from '@/utils/data'
 
+
+// 歌名中的括号及括号内内容不作为搜索关键字，如「ste(录音版)」搜索 ste
+const cleanSongKeyword = (name: string) => {
+  const cleaned = name.replace(/[（(][^（(）)]*[）)]/g, '').trim()
+  return cleaned || name
+}
 
 export default ({ componentId }: { componentId: string }) => {
   const musicInfo = usePlayerMusicInfo()
@@ -33,7 +43,7 @@ export default ({ componentId }: { componentId: string }) => {
   // console.log('render pic')
 
   const style = useMemo(() => {
-    const imgWidth = Math.min(winWidth * 0.8, (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.44)
+    const imgWidth = Math.min(winWidth * 0.8, (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.42)
     return {
       width: imgWidth,
       height: imgWidth,
@@ -86,17 +96,37 @@ export default ({ componentId }: { componentId: string }) => {
     })
   }
 
+  // 点击歌名：跳转搜索页「歌/人」并展示聚合搜索结果（关键字去掉括号内容）
+  const openSong = () => {
+    const name = musicInfo.name
+    if (!name) return
+    const keyword = cleanSongKeyword(name)
+    searchActions.setSearchText(keyword)
+    void saveSearchSetting({ type: 'music' })
+    setNavActiveId('nav_search')
+    global.app_event.searchQueryText(keyword)
+    void pop(commonState.componentIds.playDetail!)
+  }
+
   return (
     <View style={styles.container}>
-      <TouchableOpacity style={styles.singerBtn} onPress={openSinger} disabled={!musicInfo.singer}>
+      <TouchableOpacity style={styles.nameBtn} onPress={openSinger} disabled={!musicInfo.singer}>
         <Text style={{ ...styles.singerText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.singer}</Text>
+        <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.nameBtn} onPress={openSong} disabled={!musicInfo.name}>
+        <Text style={{ ...styles.songText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.name}</Text>
+        <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
       </TouchableOpacity>
       <View style={{ ...styles.content, elevation: animated ? 3 : 0 }}>
         <Image url={pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={style} />
       </View>
       <TouchableOpacity style={styles.albumBtn} onPress={openAlbum} disabled={!musicInfo.album}>
         <Text style={{ ...styles.albumLabel, color: theme['c-font-label'] }}>专辑名</Text>
-        <Text style={{ ...styles.albumText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.album}</Text>
+        <View style={styles.nameRow}>
+          <Text style={{ ...styles.albumText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.album}</Text>
+          <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+        </View>
       </TouchableOpacity>
     </View>
   )
@@ -110,17 +140,29 @@ const styles = createStyle({
     alignItems: 'center',
     // backgroundColor: 'rgba(0,0,0,0.1)',
   },
-  singerBtn: {
+  nameBtn: {
     maxWidth: '80%',
+    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 14,
     paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingVertical: 3,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   singerText: {
     fontSize: 20,
     fontWeight: '600',
+  },
+  songText: {
+    fontSize: 16,
+  },
+  triText: {
+    fontSize: 9,
+    marginLeft: 5,
   },
   content: {
     // elevation: 3,
