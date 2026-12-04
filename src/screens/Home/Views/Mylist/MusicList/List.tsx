@@ -19,7 +19,7 @@ import { useSettingValue } from '@/store/setting/hook'
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
 
 export interface ListProps {
-  onShowMenu: (musicInfo: LX.Music.MusicInfo, index: number, position: Position) => void
+  onShowMenu: (musicInfo: LX.Music.MusicInfo, index: number, position: Position, center?: boolean) => void
   onMuiltSelectMode: () => void
   onSelectAll: (isAll: boolean) => void
 }
@@ -27,24 +27,27 @@ export interface ListType {
   setIsMultiSelectMode: (isMultiSelectMode: boolean) => void
   setSelectMode: (mode: SelectMode) => void
   selectAll: (isAll: boolean) => void
+  selectIndex: (index: number) => void
   getSelectedList: () => LX.List.ListMusics
   scrollToInfo: (info: LX.Music.MusicInfo) => void
   scrollToTop: () => void
 }
 
-const usePlayIndex = () => {
+const usePlayIndex = (currentList: LX.List.ListMusics) => {
   const activeListId = useActiveListId()
   const playMusicInfo = usePlayMusicInfo()
   const playInfo = usePlayInfo()
 
-  const playIndex = useMemo(() => {
-    if (playMusicInfo.listId == activeListId) return playInfo.playIndex
-    // 稍后播放视图：正在播放队列歌曲时标记 -2，由调用方按歌曲 id 定位
-    if (activeListId == LIST_IDS.PLAY_LATER && playMusicInfo.isTempPlay && playMusicInfo.musicInfo) return -2
-    return -1
-  }, [activeListId, playInfo.playIndex, playMusicInfo.listId, playMusicInfo.isTempPlay, playMusicInfo.musicInfo])
-
-  return playIndex
+  return useMemo(() => {
+    // 稍后播放视图：正在播放队列歌曲时按歌曲 id 在队列中定位（必须在依赖中包含播放信息，否则切歌后标志丢失）
+    if (activeListId == LIST_IDS.PLAY_LATER) {
+      if (playMusicInfo.isTempPlay && playMusicInfo.musicInfo) {
+        return currentList.findIndex(m => m.id == playMusicInfo.musicInfo!.id)
+      }
+      return -1
+    }
+    return playMusicInfo.listId == activeListId ? playInfo.playIndex : -1
+  }, [activeListId, playInfo.playIndex, playMusicInfo, currentList])
 }
 
 
@@ -85,6 +88,12 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       }
       selectedListRef.current = list
       setSelectedList(list)
+    },
+    selectIndex(index) {
+      const item = currentList[index]
+      if (!item) return
+      prevSelectIndexRef.current = index
+      handleUpdateSelectedList([item])
     },
     getSelectedList() {
       return selectedListRef.current
@@ -201,12 +210,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     }
   }, [])
 
-  const activeIndexRaw = usePlayIndex()
-  const activeIndex = useMemo(() => {
-    if (activeIndexRaw != -2) return activeIndexRaw
-    // 稍后播放视图：正在播放的歌曲按 id 在队列中定位
-    return currentList.findIndex(m => m.id == playerState.playMusicInfo.musicInfo?.id)
-  }, [activeIndexRaw, currentList])
+  const activeIndex = usePlayIndex(currentList)
   const handlePlay = (index: number) => {
     if (listState.activeListId == LIST_IDS.PLAY_LATER) {
       // 稍后播放列表：播放指定歌曲并把它从队列中移除
@@ -269,9 +273,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
 
   const handleLongPress = (item: LX.Music.MusicInfo, index: number) => {
     if (isMultiSelectModeRef.current) return
-    prevSelectIndexRef.current = index
-    handleUpdateSelectedList([item])
-    onMuiltSelectMode()
+    // 长按弹出歌曲菜单（屏幕居中显示），多选改为通过菜单中的「多选」进入
+    onShowMenu(item, index, { x: 0, y: 0, w: 0, h: 0 }, true)
   }
 
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
