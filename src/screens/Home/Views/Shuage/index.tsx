@@ -89,7 +89,7 @@ export default memo(() => {
                 </>
           }
         </TouchableOpacity>
-        <Text size={11} color={theme['c-500']} style={styles.hint}>聚合各平台歌单 · 随机洗牌 · 存入临时列表播放</Text>
+        <Text size={11} color={theme['c-500']} style={styles.hint}>聚合各平台榜单与歌单 · 随机洗牌 · 存入临时列表播放</Text>
       </View>
     </View>
   )
