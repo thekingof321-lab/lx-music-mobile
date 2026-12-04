@@ -299,7 +299,10 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       isShowInterval={isShowInterval}
     />
   )
-  const getkey: FlatListType['keyExtractor'] = item => item.id
+  const getkey: FlatListType['keyExtractor'] = (item, index) => {
+    // 稍后播放队列可能包含重复歌曲，key 必须唯一，否则 FlatList 行渲染错乱（标志错乱/点击错位）
+    return currentListIdRef.current == LIST_IDS.PLAY_LATER ? `${item.id}_${index}` : item.id
+  }
   const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
     return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
   }
