@@ -21,7 +21,7 @@ export type {
 }
 
 export interface ListProps {
-  onShowMenu: (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => void
+  onShowMenu: (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position, center?: boolean) => void
   onMuiltSelectMode: () => void
   onSelectAll: (isAll: boolean) => void
   onRefresh: () => void
@@ -37,6 +37,7 @@ export interface ListType {
   setIsMultiSelectMode: (isMultiSelectMode: boolean) => void
   setSelectMode: (mode: SelectMode) => void
   selectAll: (isAll: boolean) => void
+  selectIndex: (index: number) => void
   getSelectedList: () => LX.Music.MusicInfoOnline[]
   getList: () => LX.Music.MusicInfoOnline[]
   setStatus: (val: Status) => void
@@ -100,6 +101,12 @@ const List = forwardRef<ListType, ListProps>(({
       }
       selectedListRef.current = list
       setSelectedList(list)
+    },
+    selectIndex(index) {
+      const item = currentList[index]
+      if (!item) return
+      prevSelectIndexRef.current = index
+      handleUpdateSelectedList([item])
     },
     getSelectedList() {
       return selectedListRef.current
@@ -169,9 +176,8 @@ const List = forwardRef<ListType, ListProps>(({
 
   const handleLongPress = (item: LX.Music.MusicInfoOnline, index: number) => {
     if (isMultiSelectModeRef.current) return
-    prevSelectIndexRef.current = index
-    handleUpdateSelectedList([item])
-    onMuiltSelectMode()
+    // 长按弹出歌曲菜单（屏幕居中显示），多选改为通过菜单中的「多选」进入
+    onShowMenu(item, index, { x: 0, y: 0, w: 0, h: 0 }, true)
   }
 
   const handleLoadMore = () => {
