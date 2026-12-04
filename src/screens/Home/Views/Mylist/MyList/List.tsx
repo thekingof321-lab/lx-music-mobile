@@ -67,9 +67,13 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
           }
         </View>
       </TouchableOpacity>
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
-        <Icon name="dots-vertical" color={theme['c-350']} size={12} />
-      </TouchableOpacity>
+      {
+        item.id == 'play_later'
+          ? <View style={styles.listMoreBtn} />
+          : <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
+              <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+            </TouchableOpacity>
+      }
     </View>
   )
 }, (prevProps, nextProps) => {
