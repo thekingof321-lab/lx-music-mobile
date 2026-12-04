@@ -115,6 +115,7 @@
   "list_select_range": "区间",
   "list_select_single": "单选",
   "list_select_unall": "反选",
+  "multi_select": "多选",
   "list_sort": "排序歌曲",
   "list_sort_modal_by_album": "专辑名",
   "list_sort_modal_by_down": "降序",
