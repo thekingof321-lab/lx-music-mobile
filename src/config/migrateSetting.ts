@@ -56,5 +56,12 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
   if (setting.version == '2.1') {
     if (setting['player.isEnableAudioOffload']) setting['player.isEnableAudioOffload'] = false
   }
+  // 2.3：重置默认值（动态背景默认关闭、歌词居中、允许拖拽歌词调进度默认开启）
+  if (setting.version == '2.2') {
+    setting.version = '2.3'
+    setting['theme.dynamicBg'] = false
+    setting['playDetail.style.align'] = 'center'
+    setting['playDetail.isShowLyricProgressSetting'] = true
+  }
   return setting
 }
