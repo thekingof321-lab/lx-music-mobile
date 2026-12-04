@@ -23,10 +23,10 @@ export const handlePlay = (listId: SelectInfo['listId'], index: SelectInfo['inde
 }
 export const handlePlayLater = (listId: SelectInfo['listId'], musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList'], onCancelSelect: () => void) => {
   if (selectedList.length) {
-    addTempPlayList(selectedList.map(s => ({ listId, musicInfo: s })))
+    addTempPlayList(selectedList.map(s => ({ listId, musicInfo: s, isTempPlay: true })))
     onCancelSelect()
   } else {
-    addTempPlayList([{ listId, musicInfo }])
+    addTempPlayList([{ listId, musicInfo, isTempPlay: true }])
   }
 }
 
