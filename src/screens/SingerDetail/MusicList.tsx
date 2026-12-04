@@ -2,7 +2,8 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'rea
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import musicSdk from '@/utils/musicSdk'
 import { toNewMusicInfo } from '@/utils'
-import { handlePlay } from './listAction'
+import { handlePlay, handleCollect } from './listAction'
+import { toast } from '@/utils/tools'
 import Header, { type HeaderType } from './Header'
 import type { SingerDetailInfo } from './index'
 
@@ -88,13 +89,21 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId, info },
     if (!listDataRef.current.length) return
     void handlePlay(`kg__singer__${infoRef.current.singerid}`, listDataRef.current, 0, `${infoRef.current.name}热门歌曲`)
   }
+  // 收藏歌单：列表名 = 歌手名
+  const handleCollectList = () => {
+    if (!listDataRef.current.length) {
+      toast('歌曲列表尚未加载完成')
+      return
+    }
+    void handleCollect(`kg__singer__${infoRef.current.singerid}`, infoRef.current.name, listDataRef.current)
+  }
   const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
     if (pageRef.current >= allPageRef.current) return
     listRef.current?.setStatus('loading')
     loadPage(pageRef.current + 1)
   }
 
-  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} info={info} onPlayAll={handlePlayAll} />, [])
+  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} info={info} onPlayAll={handlePlayAll} onCollect={handleCollectList} />, [])
   // eslint-disable-next-line react-hooks/exhaustive-deps
 
   return <OnlineList
