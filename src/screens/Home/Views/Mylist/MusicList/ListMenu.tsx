@@ -16,6 +16,7 @@ export interface SelectInfo {
 const initSelectInfo = {}
 
 export interface ListMenuProps {
+  onMultiSelect: (selectInfo: SelectInfo) => void
   onPlay: (selectInfo: SelectInfo) => void
   onPlayLater: (selectInfo: SelectInfo) => void
   onAdd: (selectInfo: SelectInfo) => void
@@ -31,7 +32,7 @@ export interface ListMenuProps {
   onRemove: (selectInfo: SelectInfo) => void
 }
 export interface ListMenuType {
-  show: (selectInfo: SelectInfo, position: Position) => void
+  show: (selectInfo: SelectInfo, position: Position, center?: boolean) => void
 }
 
 export type {
@@ -53,14 +54,17 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   const [menus, setMenus] = useState<Menus>([])
 
   useImperativeHandle(ref, () => ({
-    show(selectInfo, position) {
+    show(selectInfo, position, center = false) {
       selectInfoRef.current = selectInfo
       handleSetMenu(selectInfo.musicInfo, selectInfo.listId)
-      if (visible) menuRef.current?.show(position)
-      else {
+      if (visible) {
+        if (center) menuRef.current?.showCenter(position)
+        else menuRef.current?.show(position)
+      } else {
         setVisible(true)
         requestAnimationFrame(() => {
-          menuRef.current?.show(position)
+          if (center) menuRef.current?.showCenter(position)
+          else menuRef.current?.show(position)
         })
       }
     },
@@ -73,6 +77,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
     // 稍后播放列表是临时队列，不提供加入列表/移动/排序/换源等操作
     const isPlayLater = listId == LIST_IDS.PLAY_LATER
     const menu = [
+      { action: 'multiSelect', label: t('multi_select') },
       { action: 'play', label: t('play') },
       { action: 'playLater', label: t('play_later') },
       // { action: 'download', label: '下载' },
@@ -113,6 +118,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   const handleMenuPress = ({ action }: typeof menus[number]) => {
     const selectInfo = selectInfoRef.current
     switch (action) {
+      case 'multiSelect':
+        props.onMultiSelect(selectInfo)
+        break
       case 'play':
         props.onPlay(selectInfo)
         break
