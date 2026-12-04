@@ -10,6 +10,7 @@ import { createStyle } from '@/utils/tools'
 import { confirmDialog, toast } from '@/utils/tools'
 import { getListPrevSelectId } from '@/utils/data'
 import { setActiveList, clearListMusics, createList, getListMusics, overwriteListMusics } from '@/core/list'
+import { clearTempPlayeList } from '@/core/player/tempPlayList'
 import Text from '@/components/common/Text'
 import { LIST_IDS } from '@/config/constant'
 import Loading from '@/components/common/Loading'
@@ -34,6 +35,8 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
         return global.i18n.t('list_name_temp')
       case LIST_IDS.DEFAULT:
         return global.i18n.t('list_name_default')
+      case LIST_IDS.PLAY_LATER:
+        return global.i18n.t('list_name_play_later')
       case LIST_IDS.LOVE:
         return global.i18n.t('list_name_love')
       default:
@@ -63,6 +66,18 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
       void clearListMusics([LIST_IDS.DEFAULT]).then(() => {
         toast(global.i18n.t('list_clear_default_success'))
       })
+    })
+  }
+
+  const handleClearPlayLaterList = () => {
+    void confirmDialog({
+      message: global.i18n.t('list_clear_play_later_tip'),
+      cancelButtonText: global.i18n.t('cancel_button_text_2'),
+      confirmButtonText: global.i18n.t('confirm_button_text'),
+    }).then((confirm) => {
+      if (!confirm) return
+      clearTempPlayeList()
+      toast(global.i18n.t('list_clear_play_later_success'))
     })
   }
 
@@ -101,6 +116,13 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
       {
         currentListId == LIST_IDS.DEFAULT
           ? <TouchableOpacity style={styles.currentListBtns} onPress={handleClearDefaultList}>
+              <Icon color={theme['c-button-font']} name="eraser" size={16} />
+            </TouchableOpacity>
+          : null
+      }
+      {
+        currentListId == LIST_IDS.PLAY_LATER
+          ? <TouchableOpacity style={styles.currentListBtns} onPress={handleClearPlayLaterList}>
               <Icon color={theme['c-button-font']} name="eraser" size={16} />
             </TouchableOpacity>
           : null
