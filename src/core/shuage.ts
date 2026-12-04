@@ -43,6 +43,12 @@ const B_GT: ShuageBoard[] = [ // 港台地区榜（仅 QQ / 酷狗 / 咪咕有�
   { source: 'kg', bangid: '54848', name: '酷狗台湾地区榜' },
   { source: 'mg', bangid: '23189800', name: '咪咕港台榜' },
 ]
+const B_YUE: ShuageBoard[] = [ // 粤语专属榜（港乐/粤语金曲，排除台湾国语榜）
+  { source: 'tx', bangid: '59', name: 'QQ香港地区榜' },
+  { source: 'kg', bangid: '31313', name: '酷狗香港地区榜' },
+  { source: 'kg', bangid: '33165', name: '酷狗粤语金曲榜' },
+  { source: 'kw', bangid: '182', name: '酷我粤语榜' },
+]
 const B_HOT: ShuageBoard[] = [ // 热歌榜
   { source: 'tx', bangid: '26', name: 'QQ热歌榜' },
   { source: 'kw', bangid: '16', name: '酷我热歌榜' },
@@ -133,12 +139,12 @@ export const SHUAGE_SCENES: ShuageScene[] = [
       ...repeatSlot(2, playlistSlot(['华语经典'])),
     ],
   },
-  // 粤语：港台地区榜20% / 粤语歌单80%
+  // 粤语：粤语专属榜20% / 粤语歌单80%
   {
     id: 'yue',
     name: '粤语',
     slots: [
-      boardSlot(B_GT),
+      boardSlot(B_YUE),
       ...repeatSlot(4, playlistSlot(['粤语', '粤语经典', '港乐'])),
     ],
   },
