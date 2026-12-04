@@ -22,9 +22,10 @@ interface HeaderProps {
   componentId: string
   info: SingerDetailInfo
   onPlayAll: () => void
+  onCollect: () => void
 }
 
-export default forwardRef<HeaderType, HeaderProps>(({ componentId, info: initialInfo, onPlayAll }, ref) => {
+export default forwardRef<HeaderType, HeaderProps>(({ componentId, info: initialInfo, onPlayAll, onCollect }, ref) => {
   const statusBarHeight = useStatusbarHeight()
   const theme = useTheme()
   const t = useI18n()
@@ -64,6 +65,9 @@ export default forwardRef<HeaderType, HeaderProps>(({ componentId, info: initial
         </View>
       </View>
       <View style={styles.btnBar}>
+        <Button onPress={onCollect} style={styles.controlBtn}>
+          <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>{t('collect_songlist')}</Text>
+        </Button>
         <Button onPress={onPlayAll} style={styles.controlBtn}>
           <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>{t('play_all')}</Text>
         </Button>
@@ -115,7 +119,7 @@ const styles = createStyle({
   controlBtn: {
     flexGrow: 1,
     flexShrink: 1,
-    width: '50%',
+    width: '33%',
   },
   controlBtnText: {
     fontSize: 13,
