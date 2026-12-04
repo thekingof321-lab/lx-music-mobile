@@ -253,7 +253,7 @@ const handlePlay = async() => {
 
   if (!musicInfo) return
 
-  // 播放过的歌曲自动同步到试听列表（播放历史），不影响当前播放列表上下文
+  // 播放过的歌曲自动同步到已试听列表（播放历史），不影响当前播放列表上下文
   if (playMusicInfo.listId != LIST_IDS.DEFAULT) {
     void addListMusics(LIST_IDS.DEFAULT, [musicInfo], settingState.setting['list.addMusicLocationType']).catch(() => {})
   }
