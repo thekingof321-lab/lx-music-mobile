@@ -10,18 +10,30 @@ export interface ShuageScene {
   id: string
   name: string
   keywords: string[]
+  // 多组关键词：每组独立搜索一轮歌单，组在数组中出现的次数即占比权重（用于控制 经典/流行/新歌 混合比例）
+  kwGroups?: string[][]
 }
 
+// 常用关键词组
+const KW_GT_CLASSIC = ['港台金曲', '香港经典', '台湾经典', '粤语经典老歌']
+const KW_GT_POP = ['香港流行', '台湾流行', '粤语流行', '华语流行热歌']
+const KW_GT_NEW = ['港台新歌', '粤语新歌速递', '台湾新歌', '香港台湾新歌']
+const KW_CN_POP = ['华语流行', '国语流行', '流行热歌', '热门华语']
+const KW_DEF_POP = ['流行金曲', '热门歌曲', '华语流行', '热歌榜']
+
 export const SHUAGE_SCENES: ShuageScene[] = [
-  { id: 'default', name: '默认模式', keywords: ['热门歌曲', '流行金曲'] },
+  // 默认模式：流行为主(75%) 经典为辅(25%)，小众歌曲少推
+  { id: 'default', name: '默认模式', keywords: ['热门歌曲', '流行金曲'], kwGroups: [KW_DEF_POP, KW_DEF_POP, KW_DEF_POP, ['经典金曲', '怀旧金曲']] },
   { id: 'fresh', name: '尝鲜', keywords: ['新歌', '新歌速递'] },
-  { id: 'gangtai', name: '港台', keywords: ['港台金曲', '香港台湾流行', '粤语金曲', '台湾金曲'] },
+  // 港台：经典40% 流行40% 新歌20%
+  { id: 'gangtai', name: '港台', keywords: ['港台金曲', '香港台湾流行', '粤语金曲', '台湾金曲'], kwGroups: [KW_GT_CLASSIC, KW_GT_CLASSIC, KW_GT_POP, KW_GT_POP, KW_GT_NEW] },
   { id: 'hot', name: '热歌', keywords: ['热歌', '抖音热歌', '流行经典'] },
   { id: 'classic', name: '经典', keywords: ['经典老歌', '怀旧金曲'] },
   { id: 'sad', name: '伤感', keywords: ['伤感', '悲伤情歌', '失恋'] },
   { id: 'pop', name: '流行', keywords: ['流行', '流行金曲', '华语流行'] },
   { id: 'dj', name: 'DJ舞曲', keywords: ['DJ舞曲', '车载DJ'] },
-  { id: 'cn', name: '华语', keywords: ['华语经典', '国语金曲'] },
+  // 华语：流行为主(约90%)，小众风格不推
+  { id: 'cn', name: '华语', keywords: ['华语经典', '国语金曲'], kwGroups: [KW_CN_POP, KW_CN_POP, KW_CN_POP, KW_CN_POP, ['华语经典']] },
   { id: 'yue', name: '粤语', keywords: ['粤语', '粤语经典', '港乐'] },
   { id: 'en', name: '英语', keywords: ['英文歌', '欧美经典'] },
   { id: 'age70', name: '70后', keywords: ['70后经典老歌', '七十年代金曲', '70年代老歌'] },
@@ -48,9 +60,10 @@ export const getShuageDateStr = () => {
   return `${String(now.getFullYear()).slice(2)}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`
 }
 
-const CANDIDATE_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'mg', 'bd', 'tx']
+const CANDIDATE_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'mg', 'wy']
 
-const MAX_PLAYLISTS = 6 // 每次最多抓取的歌单数
+const MAX_PLAYLISTS = 10 // 每次最多抓取的歌单数（多关键词组场景会更多轮搜索）
+const PLAYLISTS_PER_GROUP = 2 // 每个关键词组抓取的歌单数
 const MAX_SONGS = 120 // 最终生成的歌曲数上限
 
 const shuffle = <T,>(list: T[]): T[] => {
@@ -69,34 +82,43 @@ const shuffle = <T,>(list: T[]): T[] => {
 export const startShuage = async(sceneId: string): Promise<boolean> => {
   const scene = SHUAGE_SCENES.find(s => s.id == sceneId) ?? SHUAGE_SCENES[0]
 
+  // 1. 按关键词组逐组搜索歌单（组在 kwGroups 中的重复次数即占比权重；每组随机换关键词与源）
   const sources = shuffle(CANDIDATE_SOURCES.filter(s => musicSdk[s]?.songList?.search)).slice(0, 2)
   if (!sources.length) {
     toast('没有可用的聚合源')
     return false
   }
-
-  // 1. 每个源随机取一个关键词搜索歌单
-  const searchTasks = sources.map(async(source) => {
-    const keyword = scene.keywords[Math.floor(Math.random() * scene.keywords.length)]
+  const kwGroups = scene.kwGroups ?? [scene.keywords]
+  const searchTasks = kwGroups.map(async(kws): Promise<any[]> => {
+    const keyword = kws[Math.floor(Math.random() * kws.length)]
+    const source = sources[Math.floor(Math.random() * sources.length)]
     try {
       const result = await musicSdk[source]!.songList.search(keyword, 1, 15)
-      return result.list
+      return shuffle(result.list).slice(0, PLAYLISTS_PER_GROUP)
     } catch {
       return []
     }
   })
   const searchResults = await Promise.all(searchTasks)
-  const songlists = shuffle(searchResults.flat()).slice(0, MAX_PLAYLISTS)
-  if (!songlists.length) {
+  // 按组轮询合并（保留各关键词组的配额比例），总量封顶
+  const songlists: any[] = []
+  const maxLen = Math.max(...searchResults.map(r => r.length), 0)
+  for (let i = 0; i < maxLen; i++) {
+    for (const group of searchResults) {
+      if (group[i]) songlists.push(group[i])
+    }
+  }
+  const pickedLists = songlists.slice(0, MAX_PLAYLISTS)
+  if (!pickedLists.length) {
     toast('没有找到相关歌单，换个场景试试')
     return false
   }
 
   // 2. 抓取各歌单第一页歌曲
-  const detailTasks = songlists.map(async(info) => {
+  const detailTasks = pickedLists.map(async(info: any) => {
     try {
-      const detail = await musicSdk[info.source]!.songList.getListDetail(info.id, 1)
-      return detail.list.map(m => toNewMusicInfo(m)) as LX.Music.MusicInfoOnline[]
+      const detail = await musicSdk[info.source as LX.OnlineSource]!.songList.getListDetail(info.id, 1)
+      return detail.list.map((m: any) => toNewMusicInfo(m)) as LX.Music.MusicInfoOnline[]
     } catch {
       return []
     }
