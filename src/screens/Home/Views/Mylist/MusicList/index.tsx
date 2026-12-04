@@ -63,15 +63,19 @@ export default () => {
     listRef.current?.scrollToTop()
   }, [])
 
-  const showMenu = useCallback((musicInfo: LX.Music.MusicInfo, index: number, position: Position) => {
+  const showMenu = useCallback((musicInfo: LX.Music.MusicInfo, index: number, position: Position, center = false) => {
     listMenuRef.current?.show({
       musicInfo,
       index,
       listId: listState.activeListId,
       single: false,
       selectedList: listRef.current!.getSelectedList(),
-    }, position)
+    }, position, center)
   }, [])
+  const handleMenuMultiSelect = useCallback((info: SelectInfo) => {
+    hancelMultiSelect()
+    listRef.current?.selectIndex(info.index)
+  }, [hancelMultiSelect])
   const handleShowSearch = useCallback(() => {
     isShowSearchBarModeBar.current = true
     if (isShowMultipleModeBar.current) {
@@ -155,6 +159,7 @@ export default () => {
         onUpdatePosition={(info, postion) => { handleUpdateMusicPosition(postion, info.listId, info.musicInfo, info.selectedList, hancelExitSelect) }} />
       <ListMenu
         ref={listMenuRef}
+        onMultiSelect={handleMenuMultiSelect}
         onPlay={info => { handlePlay(info.listId, info.index) }}
         onPlayLater={info => { hancelExitSelect(); handlePlayLater(info.listId, info.musicInfo, info.selectedList, hancelExitSelect) }}
         onRemove={info => { hancelExitSelect(); handleRemove(info.listId, info.musicInfo, info.selectedList, hancelExitSelect) }}
