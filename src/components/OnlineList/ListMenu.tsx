@@ -16,6 +16,7 @@ const hasUrlCache = async(musicInfo: LX.Music.MusicInfo) => {
   return hasMusicUrlByMusic(musicInfo)
 }
 export interface ListMenuProps {
+  onMultiSelect: (selectInfo: SelectInfo) => void
   onPlay: (selectInfo: SelectInfo) => void
   onPlayLater: (selectInfo: SelectInfo) => void
   onAdd: (selectInfo: SelectInfo) => void
@@ -25,7 +26,7 @@ export interface ListMenuProps {
   onDislikeMusic: (selectInfo: SelectInfo) => void
 }
 export interface ListMenuType {
-  show: (selectInfo: SelectInfo, position: Position) => void
+  show: (selectInfo: SelectInfo, position: Position, center?: boolean) => void
 }
 
 export type {
@@ -40,14 +41,17 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   const [menus, setMenus] = useState<Menus>([])
 
   useImperativeHandle(ref, () => ({
-    show(selectInfo, position) {
+    show(selectInfo, position, center = false) {
       selectInfoRef.current = selectInfo
       handleSetMenu(selectInfo.musicInfo)
-      if (visible) menuRef.current?.show(position)
-      else {
+      if (visible) {
+        if (center) menuRef.current?.showCenter(position)
+        else menuRef.current?.show(position)
+      } else {
         setVisible(true)
         requestAnimationFrame(() => {
-          menuRef.current?.show(position)
+          if (center) menuRef.current?.showCenter(position)
+          else menuRef.current?.show(position)
         })
       }
     },
@@ -56,6 +60,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   const handleSetMenu = (musicInfo: LX.Music.MusicInfo) => {
     let has_url_cache = false
     const menu = [
+      { action: 'multiSelect', label: t('multi_select') },
       { action: 'play', label: t('play') },
       { action: 'playLater', label: t('play_later') },
       // { action: 'download', label: '下载' },
@@ -81,6 +86,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   const handleMenuPress = ({ action }: typeof menus[number]) => {
     const selectInfo = selectInfoRef.current
     switch (action) {
+      case 'multiSelect':
+        props.onMultiSelect(selectInfo)
+        break
       case 'play':
         props.onPlay(selectInfo)
         break
