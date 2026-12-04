@@ -115,6 +115,7 @@
   "list_select_range": "Range",
   "list_select_single": "Single",
   "list_select_unall": "Select none",
+  "multi_select": "Multi-select",
   "list_sort": "Sort Songs",
   "list_sort_modal_by_album": "Album",
   "list_sort_modal_by_down": "Descending",
