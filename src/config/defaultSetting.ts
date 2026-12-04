@@ -1,5 +1,5 @@
 const defaultSetting: LX.AppSetting = {
-  version: '2.3',
+  version: '2.4',
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
@@ -18,7 +18,7 @@ const defaultSetting: LX.AppSetting = {
   'player.startupAutoPlay': false,
   'player.startupPushPlayDetailScreen': false,
   'player.togglePlayMethod': 'listLoop',
-  'player.playQuality': 'flac',
+  'player.playQuality': 'flac24bit',
   'player.isSavePlayTime': false,
   'player.volume': 1,
   'player.playbackRate': 1,
