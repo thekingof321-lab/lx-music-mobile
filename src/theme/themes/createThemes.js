@@ -297,7 +297,7 @@ const defaultThemes = [
   },
   {
     id: 'heibie_nianda',
-    name: '拈大嘿憋',
+    name: '拈大透白',
     isDark: false,
     config: {
       primary: 'rgb(46, 139, 87)',
@@ -311,6 +311,24 @@ const defaultThemes = [
       'c-badge-primary': '#7fb575',
       'c-badge-secondary': '#dfbb6b',
       'c-badge-tertiary': 'var(c-primary-light-100)',
+    },
+  },
+  {
+    id: 'heibie_xuanwu',
+    name: '嘿鳖炫乌',
+    isDark: true,
+    config: {
+      primary: 'rgb(190, 190, 190)',
+      font: 'rgb(255, 255, 255)',
+      'c-app-background': 'rgba(0, 0, 0, 0)',
+      'c-main-background': 'rgba(19, 19, 19, 0.82)',
+      'bg-image': 'heibie-xuanwu.jpg',
+      'bg-image-position': 'center',
+      'bg-image-size': 'cover',
+
+      'c-badge-primary': 'var(c-primary-dark-200)',
+      'c-badge-secondary': 'var(c-primary)',
+      'c-badge-tertiary': 'var(c-primary-dark-300)',
     },
   },
 ]
