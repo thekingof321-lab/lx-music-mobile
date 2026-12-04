@@ -14,6 +14,7 @@ export const BG_IMAGES = {
   'myzcbg.jpg': require('./images/myzcbg.jpg') as ImageSourcePropType,
   'xnkl.png': require('./images/xnkl.png') as ImageSourcePropType,
   'heibie-nianda.jpg': require('./images/heibie-nianda.jpg') as ImageSourcePropType,
+  'heibie-xuanwu.jpg': require('./images/heibie-xuanwu.jpg') as ImageSourcePropType,
 } as const
 
 
