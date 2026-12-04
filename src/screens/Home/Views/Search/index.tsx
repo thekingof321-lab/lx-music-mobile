@@ -56,6 +56,22 @@ export default () => {
     const handleTypeChange = (type: SearchType) => {
       searchInfo.current.searchType = type
       void saveSearchSetting({ type })
+      // 切换类型时同步更新源下拉列表（修复：使用歌手/专辑后源列表只剩酷狗的问题）
+      switch (type) {
+        case 'music':
+          headerBarRef.current?.setSourceList(searchMusicState.sources, searchInfo.current.source as never)
+          break
+        case 'songlist':
+          headerBarRef.current?.setSourceList(searchSonglistState.sources, searchInfo.current.source as never)
+          break
+        case 'singer':
+        case 'album':
+          // 歌手/专辑目前仅支持酷狗源
+          searchInfo.current.source = 'kg'
+          void saveSearchSetting({ source: 'kg' })
+          headerBarRef.current?.setSourceList(['kg'], 'kg')
+          break
+      }
       listRef.current?.loadList(searchState.searchText, searchInfo.current.source, type)
     }
     global.app_event.on('searchTypeChanged', handleTypeChange)
