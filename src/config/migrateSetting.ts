@@ -63,5 +63,10 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
     setting['playDetail.style.align'] = 'center'
     setting['playDetail.isShowLyricProgressSetting'] = true
   }
+  // 2.4：优先播放音质默认无损超清
+  if (setting.version == '2.3') {
+    setting.version = '2.4'
+    setting['player.playQuality'] = 'flac24bit'
+  }
   return setting
 }
