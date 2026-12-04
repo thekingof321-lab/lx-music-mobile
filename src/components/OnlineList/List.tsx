@@ -175,8 +175,7 @@ const List = forwardRef<ListType, ListProps>(({
   }
 
   const handleLongPress = (item: LX.Music.MusicInfoOnline, index: number) => {
-    if (isMultiSelectModeRef.current) return
-    // 长按弹出歌曲菜单（屏幕居中显示），多选改为通过菜单中的「多选」进入
+    // 长按弹出歌曲菜单（屏幕居中显示）；多选状态下同样可长按唤出菜单
     onShowMenu(item, index, { x: 0, y: 0, w: 0, h: 0 }, true)
   }
 
