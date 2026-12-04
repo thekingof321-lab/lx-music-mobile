@@ -4,6 +4,7 @@ import Menu, { type Menus, type MenuType, type Position } from '@/components/com
 import { hasDislike } from '@/core/dislikeList'
 import { existsFile } from '@/utils/fs'
 import { hasMusicUrlByMusic } from '@/utils/data'
+import { LIST_IDS } from '@/config/constant'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -54,7 +55,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   useImperativeHandle(ref, () => ({
     show(selectInfo, position) {
       selectInfoRef.current = selectInfo
-      handleSetMenu(selectInfo.musicInfo)
+      handleSetMenu(selectInfo.musicInfo, selectInfo.listId)
       if (visible) menuRef.current?.show(position)
       else {
         setVisible(true)
@@ -65,18 +66,22 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
     },
   }))
 
-  const handleSetMenu = (musicInfo: LX.Music.MusicInfo) => {
+  const handleSetMenu = (musicInfo: LX.Music.MusicInfo, listId: string) => {
     let edit_metadata = false
     let has_url_cache = false
     const isLocal = musicInfo.source == 'local'
+    // 稍后播放列表是临时队列，不提供加入列表/移动/排序/换源等操作
+    const isPlayLater = listId == LIST_IDS.PLAY_LATER
     const menu = [
       { action: 'play', label: t('play') },
       { action: 'playLater', label: t('play_later') },
       // { action: 'download', label: '下载' },
-      { action: 'add', label: t('add_to') },
-      { action: 'move', label: t('move_to') },
-      { action: 'changePosition', label: t('change_position') },
-      { action: 'toggleSource', label: t('toggle_source') },
+      ...(!isPlayLater ? [
+        { action: 'add', label: t('add_to') },
+        { action: 'move', label: t('move_to') },
+        { action: 'changePosition', label: t('change_position') },
+        { action: 'toggleSource', label: t('toggle_source') },
+      ] : []),
       { action: 'musicQuality', label: '歌曲音质' },
       { action: 'copyName', label: t('copy_name') },
       { action: 'musicSourceDetail', disabled: isLocal, label: t('music_source_detail') },
