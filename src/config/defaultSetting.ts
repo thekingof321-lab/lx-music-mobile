@@ -1,5 +1,5 @@
 const defaultSetting: LX.AppSetting = {
-  version: '2.2',
+  version: '2.3',
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
@@ -37,10 +37,10 @@ const defaultSetting: LX.AppSetting = {
 
   // 'playDetail.isZoomActiveLrc': false,
   // 'playDetail.isShowLyricProgressSetting': false,
-  'playDetail.style.align': 'left',
+  'playDetail.style.align': 'center',
   'playDetail.vertical.style.lrcFontSize': 210,
   'playDetail.horizontal.style.lrcFontSize': 220,
-  'playDetail.isShowLyricProgressSetting': false,
+  'playDetail.isShowLyricProgressSetting': true,
 
   'desktopLyric.enable': false,
   'desktopLyric.isLock': false,
@@ -77,7 +77,7 @@ const defaultSetting: LX.AppSetting = {
   'theme.lightId': 'green',
   'theme.darkId': 'black',
   'theme.hideBgDark': false,
-  'theme.dynamicBg': true,
+  'theme.dynamicBg': false,
   'theme.fontShadow': false,
 }
 
