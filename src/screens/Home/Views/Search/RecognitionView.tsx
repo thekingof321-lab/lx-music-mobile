@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 
 import { useTheme } from '@/store/theme/hook'
@@ -11,6 +11,7 @@ import { recognizeSong, resolveCandidates, type RecognizedSong } from '@/core/re
 import { setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { LIST_IDS } from '@/config/constant'
+import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
 
 type Status = 'idle' | 'recording' | 'done'
 
@@ -26,6 +27,8 @@ export default memo(() => {
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [message, setMessage] = useState('')
   const [pickingIndex, setPickingIndex] = useState(-1)
+  const [addingIndex, setAddingIndex] = useState(-1)
+  const musicAddModalRef = useRef<MusicAddModalType>(null)
 
   const handleRecognize = async() => {
     if (status == 'recording') return
@@ -67,11 +70,32 @@ export default memo(() => {
     }
   }
 
+  // 添加到列表：先把候选解析成 MusicInfo，再弹出「添加到列表」选择框（与歌曲详情页的添加按钮一致）
+  const handleAdd = async(index: number) => {
+    if (addingIndex >= 0) return
+    const picked = candidates[index]
+    if (!picked) return
+    setAddingIndex(index)
+    try {
+      const list = await resolveCandidates([picked], 'kw', 1)
+      if (!list.length) {
+        setMessage(`${t('recognition_no_result')}（${picked.name}）`)
+        return
+      }
+      musicAddModalRef.current?.show({ musicInfo: list[0], isMove: false, listId: LIST_IDS.TEMP })
+    } catch (error) {
+      setMessage((error as Error).message || t('recognition_no_result'))
+    } finally {
+      setAddingIndex(-1)
+    }
+  }
+
   const recording = status == 'recording'
 
   return (
     <View style={styles.container}>
       <Text size={13} color={theme['c-500']} style={styles.tip}>{t('recognition_tip')}</Text>
+      <MusicAddModal ref={musicAddModalRef} />
 
       {/* 中央大圆录音按钮（页面唯一视觉焦点，与刷歌页同风格） */}
       <View style={styles.centerArea}>
@@ -115,7 +139,7 @@ export default memo(() => {
                 candidates.map((item, index) => (
                   <TouchableOpacity
                     key={`${item.name}_${index}`}
-                    style={{ ...styles.row, borderBottomColor: theme['c-border-background'], opacity: pickingIndex == index ? 0.5 : 1 }}
+                    style={{ ...styles.row, borderBottomColor: theme['c-border-background'], opacity: pickingIndex == index || addingIndex == index ? 0.5 : 1 }}
                     activeOpacity={0.7}
                     onPress={() => { void handlePick(index) }}
                   >
@@ -125,11 +149,20 @@ export default memo(() => {
                     <View style={styles.rowInfo}>
                       <Text size={14} color={theme['c-font']} numberOfLines={1}>{item.name}</Text>
                       {
-                        item.artist ? (
-                          <Text size={12} color={theme['c-500']} numberOfLines={1}>{item.artist}</Text>
+                        item.artist || item.album ? (
+                          <Text size={12} color={theme['c-500']} numberOfLines={1}>
+                            {item.artist}{item.album ? `${item.artist ? '  ' : ''}${item.album}` : ''}
+                          </Text>
                         ) : null
                       }
                     </View>
+                    <TouchableOpacity
+                      style={styles.rowBtn}
+                      activeOpacity={0.7}
+                      onPress={() => { void handleAdd(index) }}
+                    >
+                      <Icon name="add-music" size={16} color={theme['c-500']} />
+                    </TouchableOpacity>
                     <Icon name="play" size={14} color={theme['c-500']} />
                   </TouchableOpacity>
                 ))
@@ -198,5 +231,12 @@ const styles = createStyle({
     flexShrink: 1,
     marginRight: 8,
     gap: 2,
+  },
+  rowBtn: {
+    width: 34,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 6,
   },
 })
