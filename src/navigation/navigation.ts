@@ -120,6 +120,11 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
       },
     })
   */
+  // 从歌手/专辑/搜索等页面点底部封面回播放页时，先把这些上层页面弹回首页，
+  // 否则每点一次封面就会在栈里多留一层播放页，返回键要按 2N 次才能退干净
+  const prepare = skipAnimation ? Promise.resolve() : Navigation.popTo(componentId).catch(() => {})
+
+  void prepare.then(() => {
   requestAnimationFrame(() => {
     const theme = themeState.theme
 
@@ -199,6 +204,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
         },
       },
     })
+  })
   })
 }
 export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem) {
