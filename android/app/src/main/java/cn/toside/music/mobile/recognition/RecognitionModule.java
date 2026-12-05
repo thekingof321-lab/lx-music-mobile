@@ -200,10 +200,14 @@ public class RecognitionModule extends ReactContextBaseJavaModule {
                         artists.append(a.optString("name", ""));
                     }
                 }
+                String album = "";
+                JSONObject albumObj = song.optJSONObject("album");
+                if (albumObj != null) album = albumObj.optString("name", "");
                 if (name.isEmpty()) continue;
                 WritableMap map = Arguments.createMap();
                 map.putString("name", name);
                 map.putString("artist", artists.toString());
+                map.putString("album", album);
                 list.pushMap(map);
             }
         } catch (Exception e) {
