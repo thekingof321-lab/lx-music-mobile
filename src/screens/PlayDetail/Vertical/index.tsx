@@ -1,5 +1,5 @@
 import { memo, useState, useRef, useMemo, useEffect } from 'react'
-import { View, AppState, PanResponder } from 'react-native'
+import { View, AppState, PanResponder, Animated } from 'react-native'
 
 import Header from './components/Header'
 // import { Aside } from './components/Aside'
@@ -9,9 +9,10 @@ import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager
 import Pic from './Pic'
 import Lyric from './Lyric'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
-import { popDown } from '@/navigation'
+import { popDownInstant } from '@/navigation'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { createStyle } from '@/utils/tools'
+import { windowSizeTools } from '@/utils/windowSizeTools'
 // import { useTheme } from '@/store/theme/hook'
 
 const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
@@ -36,18 +37,37 @@ export default memo(({ componentId }: { componentId: string }) => {
   const componentIdRef = useRef(componentId)
   componentIdRef.current = componentId
 
-  // 下滑返回：按住页面向下滑回到上一页（页面从上往下消失）。
-  // 非 capture：歌词列表的上下滚动优先，只有歌词滚不动/不在歌词区域时才触发返回
+  // 下滑返回（卡片式跟手）：按住页面向下滑，页面跟着手位移；
+  // 快滑/拖过 30% 高度松手 → 页面滑出屏幕返回上一页；慢滑小位移 → 弹回原位。
+  // 非 capture：歌词列表的上下滚动、PagerView 的左右滑动优先，不会互相干扰
+  const translateY = useRef(new Animated.Value(0)).current
   const popDownRef = useRef(() => {
-    void popDown(componentIdRef.current)
+    void popDownInstant(componentIdRef.current)
   }).current
   const panResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 18 && Math.abs(g.dy) > Math.abs(g.dx) + 6,
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 60) popDownRef()
+    onMoveShouldSetPanResponder: (_, g) => g.dy > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+    onPanResponderGrant: () => {
+      translateY.setValue(0)
     },
-    onPanResponderTerminate: (_, g) => {
-      if (g.dy > 60) popDownRef()
+    onPanResponderMove: (_, g) => {
+      if (g.dy > 0) translateY.setValue(g.dy)
+    },
+    onPanResponderRelease: (_, g) => {
+      const winHeight = windowSizeTools.getSize().height
+      const fast = g.vy > 0.9
+      if (fast || g.dy > winHeight * 0.3) {
+        // 滑出剩余距离后 pop（页面自身动画滑出，pop 用瞬时移除避免二次动画）
+        const duration = fast ? 120 : 200
+        Animated.timing(translateY, { toValue: winHeight + 100, duration, useNativeDriver: true }).start(({ finished }) => {
+          if (finished) popDownRef()
+          else translateY.setValue(0)
+        })
+      } else {
+        Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
+      }
+    },
+    onPanResponderTerminate: () => {
+      Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
     },
   })).current
 
@@ -89,7 +109,10 @@ export default memo(({ componentId }: { componentId: string }) => {
   }, [])
 
   return (
-    <View style={styles.gestureContainer} {...panResponder.panHandlers}>
+    <Animated.View
+      style={{ ...styles.gestureContainer, transform: [{ translateY }] }}
+      {...panResponder.panHandlers}
+    >
       <Header componentId={componentId} />
       <View style={styles.container}>
         <PagerView
@@ -110,7 +133,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         </View> */}
         <Player />
       </View>
-    </View>
+    </Animated.View>
   )
 })
 
