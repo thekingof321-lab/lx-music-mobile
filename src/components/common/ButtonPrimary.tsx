@@ -7,13 +7,14 @@ import { createStyle } from '@/utils/tools'
 
 export interface ButtonProps extends BtnProps {
   size?: number
+  style?: BtnProps['style']
 }
 
-export default memo(({ disabled, size = 14, onPress, children }: ButtonProps) => {
+export default memo(({ disabled, size = 14, onPress, children, style }: ButtonProps) => {
   const theme = useTheme()
 
   return (
-    <Button style={{ ...styles.button, backgroundColor: theme['c-button-background'] }} onPress={onPress} disabled={disabled}>
+    <Button style={[{ ...styles.button, backgroundColor: theme['c-button-background'] }, style]} onPress={onPress} disabled={disabled}>
       <Text size={size} color={theme['c-button-font']}>{children}</Text>
     </Button>
   )
