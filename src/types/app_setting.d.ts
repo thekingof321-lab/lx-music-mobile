@@ -153,6 +153,11 @@ declare global {
       'player.soundEffect.eqLevels': string
 
       /**
+       * 主页按钮直达的导航页（空串 = 未设置）
+       */
+      'home.directPage': 'nav_search' | 'nav_shuage' | 'nav_songlist' | 'nav_top' | 'nav_love' | 'nav_setting' | ''
+
+      /**
        * 缓存大小设置 unit MiB
        */
       'player.cacheSize': string
