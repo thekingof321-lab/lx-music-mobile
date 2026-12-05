@@ -171,6 +171,13 @@ export class AppEvent extends Event {
   }
 
   /**
+   * 打开听音识歌弹窗（搜索页类型栏的「识歌」标签触发）
+   */
+  showRecognition() {
+    this.emit('showRecognition')
+  }
+
+  /**
    * 外部发起搜索（如播放详情页点击歌名跳转）
    */
   searchQueryText(text: string) {
