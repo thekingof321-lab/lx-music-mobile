@@ -1,5 +1,5 @@
 const defaultSetting: LX.AppSetting = {
-  version: '2.5',
+  version: '2.6',
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
@@ -29,6 +29,7 @@ const defaultSetting: LX.AppSetting = {
   'player.soundEffect.virtual': 0,
   'player.soundEffect.loudness': 0,
   'player.soundEffect.eqLevels': '[]',
+  'home.directPage': '',
   'player.cacheSize': '3000',
   'player.timeoutExit': '',
   'player.timeoutExitPlayed': true,
