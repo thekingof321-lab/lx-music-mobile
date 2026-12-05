@@ -108,23 +108,53 @@ export default ({ componentId }: { componentId: string }) => {
     void pop(componentId)
   }
 
+  // 歌手名+歌名估算总宽超过可用宽度时，改为上下两行展示
+  const estTextWidth = (text: string) => {
+    let units = 0
+    for (const ch of text) units += ch.charCodeAt(0) > 0x2e7f ? 1 : 0.56
+    return units * 17
+  }
+  const nameRowGap = 34 // 歌手与歌名之间的全角空格
+  const arrows = 40 // 两个下拉箭头
+  const availWidth = winWidth * 0.92 - nameRowGap - arrows
+  const stacked = estTextWidth(musicInfo.singer ?? '') + estTextWidth(musicInfo.name ?? '') > availWidth
+
   return (
     <View style={styles.container}>
-      <View style={styles.nameRow}>
-        <TouchableOpacity onPress={openSinger} disabled={!musicInfo.singer}>
-          <View style={styles.nameBtn}>
-            <Text style={{ ...styles.nameText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.singer}</Text>
-            <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+      {
+        stacked ? (
+          <View style={styles.nameStack}>
+            <TouchableOpacity onPress={openSinger} disabled={!musicInfo.singer}>
+              <View style={styles.nameBtn}>
+                <Text style={{ ...styles.nameText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.singer}</Text>
+                <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={openSong} disabled={!musicInfo.name}>
+              <View style={styles.nameBtn}>
+                <Text style={{ ...styles.nameText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.name}</Text>
+                <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+              </View>
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
-        <Text style={{ ...styles.nameText, color: theme['c-font'] }}>　　</Text>
-        <TouchableOpacity onPress={openSong} disabled={!musicInfo.name}>
-          <View style={styles.nameBtn}>
-            <Text style={{ ...styles.nameText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.name}</Text>
-            <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+        ) : (
+          <View style={styles.nameRow}>
+            <TouchableOpacity onPress={openSinger} disabled={!musicInfo.singer}>
+              <View style={styles.nameBtn}>
+                <Text style={{ ...styles.nameText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.singer}</Text>
+                <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+              </View>
+            </TouchableOpacity>
+            <Text style={{ ...styles.nameText, color: theme['c-font'] }}>　　</Text>
+            <TouchableOpacity onPress={openSong} disabled={!musicInfo.name}>
+              <View style={styles.nameBtn}>
+                <Text style={{ ...styles.nameText, color: theme['c-font'] }} numberOfLines={1}>{musicInfo.name}</Text>
+                <Text style={{ ...styles.triText, color: theme['c-font-label'] }}>▼</Text>
+              </View>
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
-      </View>
+        )
+      }
       <View style={{ ...styles.content, elevation: animated ? 3 : 0 }}>
         <Image url={pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={style} />
       </View>
@@ -151,6 +181,12 @@ const styles = createStyle({
     maxWidth: '92%',
     flexDirection: 'row',
     justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  nameStack: {
+    maxWidth: '92%',
+    flexDirection: 'column',
     alignItems: 'center',
     marginBottom: 12,
   },
