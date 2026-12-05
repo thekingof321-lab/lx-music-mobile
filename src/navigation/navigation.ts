@@ -164,22 +164,22 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
                   id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
                   alpha: {
                     from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
+                    duration: 150,
                   },
                   translationY: {
                     from: -32, // Animate translationY from 16dp to 0dp
-                    duration: 300,
+                    duration: 150,
                   },
                 },
                 {
                   id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
                   alpha: {
                     from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
+                    duration: 150,
                   },
                   translationY: {
                     from: 32, // Animate translationY from 16dp to 0dp
-                    duration: 300,
+                    duration: 150,
                   },
                 },
               ],
@@ -187,7 +187,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
               //   translationX: {
               //     from: windowSizeTools.getSize().width,
               //     to: 0,
-              //     duration: 300,
+              //     duration: 150,
               //   },
               // },
             },
@@ -196,7 +196,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
                 translationX: {
                   from: 0,
                   to: windowSizeTools.getSize().width,
-                  duration: 300,
+                  duration: 150,
                 },
               },
             },
@@ -250,11 +250,11 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
                   id: NAV_SHEAR_NATIVE_IDS.songlistDetail_title,
                   alpha: {
                     from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
+                    duration: 150,
                   },
                   translationX: {
                     from: 16, // Animate translationX from 16dp to 0dp
-                    duration: 300,
+                    duration: 150,
                   },
                 },
               ],
@@ -289,11 +289,11 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
                   id: NAV_SHEAR_NATIVE_IDS.songlistDetail_title,
                   alpha: {
                     to: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
+                    duration: 150,
                   },
                   translationX: {
                     to: 16, // Animate translationX from 16dp to 0dp
-                    duration: 300,
+                    duration: 150,
                   },
                 },
               ],
@@ -345,7 +345,7 @@ export function pushAlbumDetailScreen(componentId: string, info: { id: string | 
                 translationX: {
                   from: windowSizeTools.getSize().width,
                   to: 0,
-                  duration: 300,
+                  duration: 150,
                 },
               },
             },
@@ -354,7 +354,7 @@ export function pushAlbumDetailScreen(componentId: string, info: { id: string | 
                 translationX: {
                   from: 0,
                   to: windowSizeTools.getSize().width,
-                  duration: 300,
+                  duration: 150,
                 },
               },
             },
@@ -399,7 +399,7 @@ export function pushSingerDetailScreen(componentId: string, info: { singerid: st
                 translationX: {
                   from: windowSizeTools.getSize().width,
                   to: 0,
-                  duration: 300,
+                  duration: 150,
                 },
               },
             },
@@ -408,7 +408,7 @@ export function pushSingerDetailScreen(componentId: string, info: { singerid: st
                 translationX: {
                   from: 0,
                   to: windowSizeTools.getSize().width,
-                  duration: 300,
+                  duration: 150,
                 },
               },
             },
@@ -483,7 +483,7 @@ export function pushCommentScreen(componentId: string) {
                 translationX: {
                   from: windowSizeTools.getSize().width,
                   to: 0,
-                  duration: 300,
+                  duration: 150,
                 },
               },
             },
@@ -492,7 +492,7 @@ export function pushCommentScreen(componentId: string) {
                 translationX: {
                   from: 0,
                   to: windowSizeTools.getSize().width,
-                  duration: 300,
+                  duration: 150,
                 },
               },
             },
@@ -566,7 +566,7 @@ export function pushCommentScreen(componentId: string) {
 //                 translationX: {
 //                   from: windowSizeTools.getSize().width,
 //                   to: 0,
-//                   duration: 300,
+//                   duration: 150,
 //                 },
 //               },
 //             },
@@ -575,7 +575,7 @@ export function pushCommentScreen(componentId: string) {
 //                 translationX: {
 //                   from: 0,
 //                   to: windowSizeTools.getSize().width,
-//                   duration: 300,
+//                   duration: 150,
 //                 },
 //               },
 //             },
