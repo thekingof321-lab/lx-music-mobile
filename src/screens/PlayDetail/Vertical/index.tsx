@@ -72,7 +72,7 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   return (
     <>
-      <Header />
+      <Header componentId={componentId} />
       <View style={styles.container}>
         <PagerView
           onPageSelected={onPageSelected}
