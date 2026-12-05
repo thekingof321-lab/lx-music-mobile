@@ -68,5 +68,16 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
     setting.version = '2.4'
     setting['player.playQuality'] = 'flac24bit'
   }
+  // 2.5：新增音效设置（默认关闭，保持原声音质）
+  if (setting.version == '2.4') {
+    setting.version = '2.5'
+    setting['player.soundEffect.enabled'] = false
+    setting['player.soundEffect.preset'] = 'pop'
+    setting['player.soundEffect.reverb'] = 0
+    setting['player.soundEffect.bass'] = 0
+    setting['player.soundEffect.virtual'] = 0
+    setting['player.soundEffect.loudness'] = 0
+    setting['player.soundEffect.eqLevels'] = '[]'
+  }
   return setting
 }
