@@ -1,14 +1,15 @@
 import { memo, useState, useRef, useMemo, useEffect } from 'react'
-import { View, AppState } from 'react-native'
+import { View, AppState, PanResponder } from 'react-native'
 
 import Header from './components/Header'
-// import Aside from './components/Aside'
+// import { Aside } from './components/Aside'
 // import Main from './components/Main'
 import Player from './Player'
 import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
 import Pic from './Pic'
 import Lyric from './Lyric'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
+import { popDown } from '@/navigation'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { createStyle } from '@/utils/tools'
 // import { useTheme } from '@/store/theme/hook'
@@ -32,6 +33,23 @@ export default memo(({ componentId }: { componentId: string }) => {
   // const theme = useTheme()
   const [pageIndex, setPageIndex] = useState(0)
   const showLyricRef = useRef(false)
+  const componentIdRef = useRef(componentId)
+  componentIdRef.current = componentId
+
+  // 下滑返回：按住页面向下滑回到上一页（页面从上往下消失）。
+  // 非 capture：歌词列表的上下滚动优先，只有歌词滚不动/不在歌词区域时才触发返回
+  const popDownRef = useRef(() => {
+    void popDown(componentIdRef.current)
+  }).current
+  const panResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy > 18 && Math.abs(g.dy) > Math.abs(g.dx) + 6,
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 60) popDownRef()
+    },
+    onPanResponderTerminate: (_, g) => {
+      if (g.dy > 60) popDownRef()
+    },
+  })).current
 
   const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
     setPageIndex(nativeEvent.position)
@@ -71,7 +89,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   }, [])
 
   return (
-    <>
+    <View style={styles.gestureContainer} {...panResponder.panHandlers}>
       <Header componentId={componentId} />
       <View style={styles.container}>
         <PagerView
@@ -92,11 +110,14 @@ export default memo(({ componentId }: { componentId: string }) => {
         </View> */}
         <Player />
       </View>
-    </>
+    </View>
   )
 })
 
 const styles = createStyle({
+  gestureContainer: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     flexDirection: 'column',
