@@ -193,9 +193,15 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             },
             pop: {
               content: {
-                translationX: {
+                // 播放详情页返回：页面整体从上往下消失（不用从左往右）
+                translationY: {
                   from: 0,
-                  to: windowSizeTools.getSize().width,
+                  to: windowSizeTools.getSize().height,
+                  duration: 150,
+                },
+                alpha: {
+                  from: 1,
+                  to: 0.6,
                   duration: 150,
                 },
               },
