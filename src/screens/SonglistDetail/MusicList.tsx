@@ -84,6 +84,9 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
     const name = listDetailInfo.info.name || info.name || ''
     void handlePlay(listDetailInfo.id, listDetailInfo.source, listDetailInfo.list, index, name)
   }
+  const handleLocate = () => {
+    listRef.current?.scrollToLocate()
+  }
   const handleRefresh: OnlineListProps['onRefresh'] = () => {
     const page = 1
     listRef.current?.setStatus('refreshing')
@@ -112,7 +115,11 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
   }
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} />, [])
+  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} onLocate={handleLocate} />, [])
+
+  const handleLocateIndexChanged: OnlineListProps['onLocateIndexChanged'] = (index) => {
+    headerRef.current?.setLocateActive(index >= 0)
+  }
 
   return <OnlineList
     ref={listRef}
@@ -120,6 +127,7 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
     onRefresh={handleRefresh}
     onLoadMore={handleLoadMore}
     ListHeaderComponent={header}
+    onLocateIndexChanged={handleLocateIndexChanged}
     // progressViewOffset={}
    />
 })
