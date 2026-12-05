@@ -219,15 +219,18 @@ export const getOpenStoragePath = async() => {
 
 export const getSearchSetting = async() => {
   // eslint-disable-next-line require-atomic-updates
-  searchSetting ??= await getData(searchSettingKey) ?? { ...DEFAULT_SETTING.search }
+  searchSetting ??= { ...DEFAULT_SETTING.search, ...await getData(searchSettingKey) }
   return { ...searchSetting }
 }
 export const saveSearchSetting = async(setting: Partial<typeof DEFAULT_SETTING['search']>) => {
   if (!searchSetting) await getSearchSetting()
   let requiredSave = false
-  if (setting.source && searchSetting.source != setting.source) requiredSave = true
-  if (setting.type && searchSetting.type != setting.type) requiredSave = true
-  if (setting.temp_source && searchSetting.temp_source != setting.temp_source) requiredSave = true
+  for (const key of Object.keys(setting) as Array<keyof typeof setting>) {
+    if ((searchSetting as Record<string, unknown>)[key] != (setting as Record<string, unknown>)[key]) {
+      requiredSave = true
+      break
+    }
+  }
 
   if (!requiredSave) return
   searchSetting = Object.assign(searchSetting, setting)
