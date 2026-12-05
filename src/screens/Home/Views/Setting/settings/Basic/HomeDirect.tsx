@@ -1,13 +1,11 @@
-import { memo } from 'react'
-import { View } from 'react-native'
+import { memo, useMemo } from 'react'
+import { StyleSheet, View } from 'react-native'
 
-import { updateSetting } from '@/core/common'
+import SubTitle from '../../components/SubTitle'
+import CheckBox from '@/components/common/CheckBox'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
-import Text from '@/components/common/Text'
-import CheckBoxItem from '../../components/CheckBoxItem'
-import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
+import { updateSetting } from '@/core/common'
 
 const DIRECT_IDS = [
   'nav_search',
@@ -18,37 +16,49 @@ const DIRECT_IDS = [
   'nav_setting',
 ] as const
 
-// 主页按钮直达：单选，点击已选中的项取消选择（恢复未设置状态）
+const useActive = (id: string) => {
+  const directPage = useSettingValue('home.directPage')
+  const isActive = useMemo(() => directPage == id, [directPage, id])
+  return isActive
+}
+
+const Item = ({ id, label }: { id: typeof DIRECT_IDS[number], label: string }) => {
+  const isActive = useActive(id)
+  // 与「导航、收藏列表弹出方向」同级同样式：点击已选中项取消选择（恢复未设置）
+  return (
+    <CheckBox
+      marginRight={8}
+      check={isActive}
+      label={label}
+      onChange={checked => { updateSetting({ 'home.directPage': checked ? id : '' }) }}
+      need
+    />
+  )
+}
+
+// 主页按钮直达：单选，横排自动换行（约两行），样式对齐导航弹出方向设置
 export default memo(() => {
   const t = useI18n()
-  const theme = useTheme()
-  const directPage = useSettingValue('home.directPage')
+
+  const list = useMemo(() => {
+    return DIRECT_IDS.map(id => ({ id, label: t(id) }))
+  }, [t])
 
   return (
-    <View style={styles.content}>
-      <Text size={13} color={theme['c-500']} style={styles.title}>{t('setting_home_direct')}</Text>
-      {
-        DIRECT_IDS.map(id => (
-          <CheckBoxItem
-            key={id}
-            check={directPage == id}
-            label={t(id)}
-            onChange={checked => { updateSetting({ 'home.directPage': checked ? id : '' }) }}
-          />
-        ))
-      }
-    </View>
+    <SubTitle title={t('setting_home_direct')}>
+      <View style={styles.list}>
+        {
+          list.map(({ id, label }) => <Item key={id} id={id} label={label} />)
+        }
+      </View>
+    </SubTitle>
   )
 })
 
-
-const styles = createStyle({
-  content: {
-    marginTop: 5,
-  },
-  title: {
-    paddingLeft: 15,
-    paddingRight: 15,
-    paddingBottom: 3,
+const styles = StyleSheet.create({
+  list: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
   },
 })
