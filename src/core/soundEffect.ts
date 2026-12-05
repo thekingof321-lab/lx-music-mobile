@@ -66,6 +66,7 @@ export const buildEqLevels = (bands: number, preset: string, customLevels: numbe
 }
 
 let lastApplyTime = 0
+let lastApplyError = ''
 
 /** 把当前设置应用到播放器。同一秒内重复调用会跳过，避免播放事件刷屏 */
 export const applySoundEffect = async(force = false): Promise<boolean> => {
@@ -91,7 +92,9 @@ export const applySoundEffect = async(force = false): Promise<boolean> => {
       virtual: setting['player.soundEffect.virtual'],
       loudness: setting['player.soundEffect.loudness'],
     })
-  } catch {
+  } catch (error) {
+    // 原生会把失败原因（audio session 未就绪 / 设备不支持等）放在 message 里，供上层提示
+    lastApplyError = (error as Error)?.message || ''
     return false
   }
 }
@@ -121,6 +124,7 @@ export const updateSoundEffect = async(patch: SoundEffectPatch): Promise<void> =
   const ok = await applySoundEffect(true)
   // 应用失败多半是播放器未就绪或设备不支持该效果，明确提示而不是无声无息
   if (!ok && setting['player.soundEffect.enabled'] !== false) {
-    toast(global.i18n.t('sound_effect_apply_failed'))
+    const detail = lastApplyError ? `：${lastApplyError}` : ''
+    toast(global.i18n.t('sound_effect_apply_failed') + detail)
   }
 }
