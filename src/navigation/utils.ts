@@ -36,6 +36,21 @@ export const popDown = async(compId: string) => Navigation.pop(compId, {
   },
 })
 
+// 跟手下滑后的瞬时 pop：页面已经由手势移出屏幕，无需再播动画（避免二次位移闪烁）
+export const popDownInstant = async(compId: string) => Navigation.pop(compId, {
+  animations: {
+    pop: {
+      content: {
+        alpha: {
+          from: 1,
+          to: 1,
+          duration: 0,
+        },
+      },
+    },
+  },
+})
+
 export const showPactModal = () => {
   const theme = themeState.theme
 
