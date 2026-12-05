@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useCallback, useState } from 'react'
 import { type LayoutChangeEvent, View } from 'react-native'
 
 // import music from '@/utils/musicSdk'
@@ -15,7 +15,7 @@ import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
 import { addHistoryWord } from '@/core/search/search'
 import SearchTypeSelector from './SearchTypeSelector'
-import RecognitionPopup, { type RecognitionPopupType } from './RecognitionPopup'
+import RecognitionView from './RecognitionView'
 
 
 interface SearchInfo {
@@ -28,10 +28,11 @@ export default () => {
   const headerBarRef = useRef<HeaderBarType>(null)
   const searchTipListRef = useRef<TipListType>(null)
   const listRef = useRef<ListType>(null)
-  const recognitionPopupRef = useRef<RecognitionPopupType>(null)
   const layoutHeightRef = useRef<number>(0)
   const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music' })
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  // 当前内容视图类型：recognition 是独立页面，其余类型共用搜索结果列表
+  const [viewType, setViewType] = useState<SearchType>('music')
 
   useEffect(() => {
     void getSearchSetting().then(info => {
@@ -39,6 +40,8 @@ export default () => {
       searchInfo.current.temp_source = info.temp_source
       searchInfo.current.source = info.source
       searchInfo.current.searchType = info.type
+      setViewType(info.type)
+      if (info.type == 'recognition') return
       switch (info.type) {
         case 'music':
           headerBarRef.current?.setSourceList(searchMusicState.sources, info.source)
@@ -58,7 +61,9 @@ export default () => {
 
     const handleTypeChange = (type: SearchType) => {
       searchInfo.current.searchType = type
+      setViewType(type)
       void saveSearchSetting({ type })
+      if (type == 'recognition') return
       // 切换类型时同步更新源下拉列表（修复：使用歌手/专辑后源列表只剩酷狗的问题）
       switch (type) {
         case 'music':
@@ -80,6 +85,7 @@ export default () => {
     const handleSearchQuery = (text: string) => {
       // 外部跳转搜索：固定为歌/人类型
       searchInfo.current.searchType = 'music'
+      setViewType('music')
       void saveSearchSetting({ type: 'music' })
       headerBarRef.current?.setSourceList(searchMusicState.sources, searchInfo.current.source as never)
       headerBarRef.current?.setText(text)
@@ -87,17 +93,12 @@ export default () => {
       void addHistoryWord(text)
       listRef.current?.loadList(text, searchInfo.current.source, 'music')
     }
-    const handleShowRecognition = () => {
-      recognitionPopupRef.current?.show()
-    }
     global.app_event.on('searchQueryText', handleSearchQuery)
     global.app_event.on('searchTypeChanged', handleTypeChange)
-    global.app_event.on('showRecognition', handleShowRecognition)
 
     return () => {
       global.app_event.off('searchQueryText', handleSearchQuery)
       global.app_event.off('searchTypeChanged', handleTypeChange)
-      global.app_event.off('showRecognition', handleShowRecognition)
     }
   }, [])
 
@@ -111,6 +112,12 @@ export default () => {
     void saveSearchSetting({ source })
     listRef.current?.loadList(searchState.searchText, source, searchInfo.current.searchType)
   }
+  const handleLocate = useCallback(() => {
+    listRef.current?.scrollToLocate()
+  }, [])
+  const handleLocateIndexChanged = useCallback((index: number) => {
+    headerBarRef.current?.setLocateActive(index >= 0)
+  }, [])
   const handleTipSearch: HeaderBarProps['onTipSearch'] = (text) => {
     setTimeout(() => {
       searchTipListRef.current?.search(text, layoutHeightRef.current)
@@ -150,12 +157,20 @@ export default () => {
         onSearch={handleSearch}
         onHideTipList={handleHideTipList}
         onShowTipList={handleShowTipList}
+        onLocate={handleLocate}
       />
       <View style={styles.content} onLayout={handleLayout}>
-        <TipList ref={searchTipListRef} onSearch={handleSearch} />
-        <List ref={listRef} onSearch={handleSearch} />
+        {
+          viewType == 'recognition'
+            ? <RecognitionView />
+            : (
+                <>
+                  <TipList ref={searchTipListRef} onSearch={handleSearch} />
+                  <List ref={listRef} onSearch={handleSearch} onLocateIndexChanged={handleLocateIndexChanged} />
+                </>
+              )
+        }
       </View>
-      <RecognitionPopup ref={recognitionPopupRef} />
     </View>
   )
 }
