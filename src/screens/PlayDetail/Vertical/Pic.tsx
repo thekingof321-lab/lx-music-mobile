@@ -61,7 +61,7 @@ export default ({ componentId }: { componentId: string }) => {
         toast('未找到该歌手')
         return
       }
-      const target = list.find(s => s.name == name) ?? list[0]
+      const target = list.find((s: any) => s.name == name) ?? list[0]
       navigations.pushSingerDetailScreen(commonState.componentIds.home!, {
         singerid: target.singerid,
         name: target.name,
@@ -82,8 +82,8 @@ export default ({ componentId }: { componentId: string }) => {
         return
       }
       // 优先精确匹配专辑名，其次包含匹配，最后取第一条
-      const target = list.find(a => a.name == albumName)
-        ?? list.find(a => a.name.includes(albumName) || albumName.includes(a.name))
+      const target = list.find((a: any) => a.name == albumName)
+        ?? list.find((a: any) => a.name.includes(albumName) || albumName.includes(a.name))
         ?? list[0]
       navigations.pushAlbumDetailScreen(commonState.componentIds.home!, {
         id: target.albumId,
@@ -105,7 +105,7 @@ export default ({ componentId }: { componentId: string }) => {
     void saveSearchSetting({ type: 'music' })
     setNavActiveId('nav_search')
     global.app_event.searchQueryText(keyword)
-    void pop(commonState.componentIds.playDetail!)
+    void pop(componentId)
   }
 
   return (
