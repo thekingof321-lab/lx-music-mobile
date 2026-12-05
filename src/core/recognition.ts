@@ -5,6 +5,7 @@ import type { Source } from '@/store/search/music/state'
 export interface RecognizedSong {
   name: string
   artist: string
+  album: string
 }
 
 const NativeRecognition = NativeModules.RecognitionModule as {
@@ -43,7 +44,7 @@ export const recognizeSong = async(): Promise<RecognizedSong[]> => {
   if (!Array.isArray(result)) return []
   return result
     .filter(item => item && item.name)
-    .map(item => ({ name: item.name, artist: item.artist || '' }))
+    .map(item => ({ name: item.name, artist: item.artist || '', album: item.album || '' }))
 }
 
 /**
