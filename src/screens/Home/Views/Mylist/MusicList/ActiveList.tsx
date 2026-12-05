@@ -14,21 +14,25 @@ import { clearTempPlayeList } from '@/core/player/tempPlayList'
 import Text from '@/components/common/Text'
 import { LIST_IDS } from '@/config/constant'
 import Loading from '@/components/common/Loading'
+import LocatePlayingBtn from '@/components/common/LocatePlayingBtn'
 import { useSettingValue } from '@/store/setting/hook'
 
 export interface ActiveListProps {
   onShowSearchBar: () => void
   onScrollToTop: () => void
+  onLocatePlaying: () => void
 }
 export interface ActiveListType {
   setVisibleBar: (visible: boolean) => void
+  setLocateActive: (active: boolean) => void
 }
 
-export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, onScrollToTop }, ref) => {
+export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, onScrollToTop, onLocatePlaying }, ref) => {
   const theme = useTheme()
   const currentListId = useActiveListId()
   const fetching = useListFetching(currentListId)
   const langId = useSettingValue('common.langId')
+  const [locateActive, setLocateActive] = useState(false)
   const currentListName = useMemo(() => {
     switch (currentListId) {
       case LIST_IDS.TEMP:
@@ -49,6 +53,9 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
   useImperativeHandle(ref, () => ({
     setVisibleBar(visible) {
       setVisibleBar(visible)
+    },
+    setLocateActive(active) {
+      setLocateActive(active)
     },
   }))
 
@@ -134,6 +141,7 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
             </TouchableOpacity>
           : null
       }
+      <LocatePlayingBtn active={locateActive} onPress={onLocatePlaying} size={18} style={styles.currentListBtns} />
       <TouchableOpacity style={styles.currentListBtns} onPress={onShowSearchBar}>
         <Icon color={theme['c-button-font']} name="search-2" />
       </TouchableOpacity>
