@@ -12,12 +12,20 @@ import { handlePlay } from './listAction'
 
 export interface MusicListType {
   loadList: (source: LX.OnlineSource, listId: string) => void
+  scrollToLocate: () => void
 }
 
-export default forwardRef<MusicListType, {}>((props, ref) => {
+export interface MusicListProps {
+  onLocateIndexChanged?: OnlineListProps['onLocateIndexChanged']
+}
+
+export default forwardRef<MusicListType, MusicListProps>((props, ref) => {
   const listRef = useRef<OnlineListType>(null)
   const isUnmountedRef = useRef(false)
   useImperativeHandle(ref, () => ({
+    scrollToLocate() {
+      listRef.current?.scrollToLocate()
+    },
     async loadList(source, id) {
       const listDetailInfo = boardState.listDetailInfo
       listRef.current?.setList([])
@@ -98,6 +106,7 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     onLoadMore={handleLoadMore}
     checkHomePagerIdle
     rowType='medium'
+    onLocateIndexChanged={props.onLocateIndexChanged}
    />
 })
 
