@@ -176,7 +176,7 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
             </Section>
 
             <View style={styles.footer}>
-              <ButtonPrimary onPress={() => {
+              <ButtonPrimary size={15} style={styles.resetBtn} onPress={() => {
                 void updateSoundEffect({
                   preset: 'flat', reverb: 0, bass: 0, virtual: 0, loudness: 0, eqLevels: [],
                 })
@@ -238,4 +238,9 @@ const styles = createStyle({
   sliderBox: { flex: 1, paddingHorizontal: 6 },
   sliderValue: { width: 52, textAlign: 'right' },
   footer: { marginTop: 14, marginBottom: 10 },
+  resetBtn: {
+    alignItems: 'center',
+    paddingVertical: 10,
+    marginRight: 0,
+  },
 })
