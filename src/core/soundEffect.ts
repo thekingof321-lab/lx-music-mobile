@@ -1,6 +1,7 @@
 import { NativeModules } from 'react-native'
 import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
+import { toast } from '@/utils/tools'
 
 export type EffectBand = {
   index: number
@@ -117,5 +118,9 @@ export const updateSoundEffect = async(patch: SoundEffectPatch): Promise<void> =
   if (patch.eqLevels !== undefined) setting['player.soundEffect.eqLevels'] = JSON.stringify(patch.eqLevels)
   updateSetting(setting as Parameters<typeof updateSetting>[0])
   lastApplyTime = 0
-  await applySoundEffect(true)
+  const ok = await applySoundEffect(true)
+  // 应用失败多半是播放器未就绪或设备不支持该效果，明确提示而不是无声无息
+  if (!ok && setting['player.soundEffect.enabled'] !== false) {
+    toast(global.i18n.t('sound_effect_apply_failed'))
+  }
 }
