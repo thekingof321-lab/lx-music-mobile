@@ -13,6 +13,7 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT } from '@/config/constant'
 import { type InitState as CommonState } from '@/store/common/state'
 import NavTabs from '../components/NavTabs'
+import HomeBtn from '../components/HomeBtn'
 
 // 搜索页的类型标签栏已移到搜索页内部（HeaderBar 上方居中），不再占用顶部 header
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {}
@@ -44,6 +45,7 @@ const LeftHeader = () => {
           <Icon color={theme['c-font']} name="menu" size={18} />
         </TouchableOpacity>
         <NavTabs />
+        <HomeBtn />
       </View>
       {headerComponents[id] ?? null}
 
@@ -77,6 +79,7 @@ const RightHeader = () => {
     }}>
       <View style={styles.left}>
         <NavTabs />
+        <HomeBtn />
       </View>
       {headerComponents[id] ?? null}
       <TouchableOpacity style={styles.btn} onPress={openMenu}>
