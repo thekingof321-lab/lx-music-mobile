@@ -10,6 +10,7 @@ import searchState, { type SearchType } from '@/store/search/state'
 import searchMusicState from '@/store/search/music/state'
 import searchSonglistState from '@/store/search/songlist/state'
 import { getSearchSetting, saveSearchSetting } from '@/utils/data'
+import { DEFAULT_SETTING } from '@/config/constant'
 import { createStyle } from '@/utils/tools'
 import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
@@ -22,6 +23,11 @@ interface SearchInfo {
   temp_source: LX.OnlineSource
   source: LX.OnlineSource | 'all'
   searchType: SearchType
+  // 会话内各类型最后一次选择的音源（持久化在 search 设置里）
+  typeSources: {
+    music: LX.OnlineSource | 'all' | null
+    songlist: LX.OnlineSource | 'all' | null
+  }
 }
 
 export default () => {
@@ -29,7 +35,7 @@ export default () => {
   const searchTipListRef = useRef<TipListType>(null)
   const listRef = useRef<ListType>(null)
   const layoutHeightRef = useRef<number>(0)
-  const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music' })
+  const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music', typeSources: { music: null, songlist: null } })
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
   // 当前内容视图类型：recognition 是独立页面，其余类型共用搜索结果列表
   const [viewType, setViewType] = useState<SearchType>('music')
@@ -38,16 +44,23 @@ export default () => {
     void getSearchSetting().then(info => {
       // info.type = 'music'
       searchInfo.current.temp_source = info.temp_source
-      searchInfo.current.source = info.source
       searchInfo.current.searchType = info.type
+      // 各搜索类型独立记忆音源：歌/人、歌单默认聚合；专辑/歌手仅酷狗
+      searchInfo.current.typeSources.music = info.musicSource ?? null
+      searchInfo.current.typeSources.songlist = info.songlistSource ?? null
+      searchInfo.current.source = info.type == 'music'
+        ? info.musicSource
+        : info.type == 'songlist'
+          ? info.songlistSource
+          : 'kg'
       setViewType(info.type)
       if (info.type == 'recognition') return
       switch (info.type) {
         case 'music':
-          headerBarRef.current?.setSourceList(searchMusicState.sources, info.source)
+          headerBarRef.current?.setSourceList(searchMusicState.sources, searchInfo.current.source as never)
           break
         case 'songlist':
-          headerBarRef.current?.setSourceList(searchSonglistState.sources, info.source)
+          headerBarRef.current?.setSourceList(searchSonglistState.sources, searchInfo.current.source as never)
           break
         case 'singer':
         case 'album':
@@ -64,19 +77,21 @@ export default () => {
       setViewType(type)
       void saveSearchSetting({ type })
       if (type == 'recognition') return
-      // 切换类型时同步更新源下拉列表（修复：使用歌手/专辑后源列表只剩酷狗的问题）
+      // 切换类型时恢复该类型自己记忆的音源（未选过则用默认值）
       switch (type) {
         case 'music':
-          headerBarRef.current?.setSourceList(searchMusicState.sources, searchInfo.current.source as never)
+        case 'songlist': {
+          const source = (type == 'music'
+            ? searchInfo.current.typeSources.music
+            : searchInfo.current.typeSources.songlist) ?? 'all'
+          searchInfo.current.source = source
+          headerBarRef.current?.setSourceList(type == 'music' ? searchMusicState.sources : searchSonglistState.sources, source as never)
           break
-        case 'songlist':
-          headerBarRef.current?.setSourceList(searchSonglistState.sources, searchInfo.current.source as never)
-          break
+        }
         case 'singer':
         case 'album':
           // 歌手/专辑目前仅支持酷狗源
           searchInfo.current.source = 'kg'
-          void saveSearchSetting({ source: 'kg' })
           headerBarRef.current?.setSourceList(['kg'], 'kg')
           break
       }
@@ -109,7 +124,25 @@ export default () => {
 
   const handleSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
     searchInfo.current.source = source
-    void saveSearchSetting({ source })
+    // 音源按搜索类型分别记忆：在歌手/专辑下选了酷狗，不影响歌/人、歌单记住的聚合源
+    const patch: Partial<typeof DEFAULT_SETTING['search']> = { source }
+    switch (searchInfo.current.searchType) {
+      case 'music':
+        searchInfo.current.typeSources.music = source
+        patch.musicSource = source as never
+        break
+      case 'songlist':
+        searchInfo.current.typeSources.songlist = source
+        patch.songlistSource = source as never
+        break
+      case 'singer':
+        patch.singerSource = source as never
+        break
+      case 'album':
+        patch.albumSource = source as never
+        break
+    }
+    void saveSearchSetting(patch)
     listRef.current?.loadList(searchState.searchText, source, searchInfo.current.searchType)
   }
   const handleLocate = useCallback(() => {
