@@ -10,18 +10,24 @@ import SingerList from './SingerList'
 
 interface ListProps {
   onSearch: (keyword: string) => void
+  onLocateIndexChanged?: (index: number) => void
 }
 export interface ListType {
   loadList: (text: string, source: MusicSource | SongListSource, type: SearchState['searchType']) => void
+  scrollToLocate: () => void
 }
 
-export default forwardRef<ListType, ListProps>(({ onSearch }, ref) => {
+export default forwardRef<ListType, ListProps>(({ onSearch, onLocateIndexChanged }, ref) => {
   const [listType, setListType] = useState<SearchState['searchType']>('music')
   const [showBlankView, setShowListView] = useState(true)
   const listRef = useRef<MusicListType>(null)
   const blankViewRef = useRef<BlankViewType>(null)
 
   useImperativeHandle(ref, () => ({
+    scrollToLocate() {
+      // 仅歌/人结果列表支持定位，歌单/歌手/专辑类型无此方法
+      listRef.current?.scrollToLocate?.()
+    },
     loadList(text, source, type) {
       // 歌手/专辑页无关键词时直接展示目录（歌手名录/新专辑），不显示热门搜索
       if (text || type == 'singer' || type == 'album') {
@@ -49,6 +55,6 @@ export default forwardRef<ListType, ListProps>(({ onSearch }, ref) => {
           ? <SingerList ref={listRef as any} />
           : listType == 'album'
             ? <AlbumList ref={listRef as any} />
-            : <MusicList ref={listRef} />
+            : <MusicList ref={listRef} onLocateIndexChanged={onLocateIndexChanged} />
   )
 })
