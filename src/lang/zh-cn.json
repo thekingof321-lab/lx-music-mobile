@@ -236,8 +236,8 @@
   "search_type_album": "专辑",
   "search_type_recognition": "识歌",
   "recognition_title": "听音识歌",
-  "recognition_tip":
-  "recognition_tip_sub": "点击圆形按钮开始，靠近音源更准", "点击录音，靠近音源，录 6 秒左右",
+  "recognition_tip": "点击录音，靠近音源，录 6 秒左右",
+  "recognition_tip_sub": "点击圆形按钮开始，靠近音源更准",
   "recording": "识别中，请稍候…",
   "recognition_no_result": "没有识别到歌曲，再试一次？",
   "recognition_pick_song": "选择歌曲",
