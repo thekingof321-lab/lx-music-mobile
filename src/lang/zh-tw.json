@@ -240,6 +240,7 @@
   "recognition_tip_sub": "點擊圓形按鈕開始，靠近音源更準",
   "recording": "辨識中，請稍候…",
   "recognition_no_result": "沒有辨識到歌曲，再試一次？",
+  "sound_effect_apply_failed": "音效套用失敗：請先播放歌曲後重試",
   "recognition_pick_song": "選擇歌曲",
   "setting__other_dislike_list": "「不喜歡的歌曲」規則",
   "setting__other_dislike_list_label": "規則數量：{num}",
