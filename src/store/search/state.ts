@@ -1,4 +1,4 @@
-export type SearchType = 'music' | 'songlist' | 'singer' | 'album'
+export type SearchType = 'music' | 'songlist' | 'singer' | 'album' | 'recognition'
 
 export interface InitState {
   temp_source: 'kw'
