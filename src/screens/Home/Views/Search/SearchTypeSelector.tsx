@@ -15,6 +15,9 @@ const SEARCH_TYPE_LIST = [
   'album',
 ] as const
 
+// 识歌是一个动作，不是搜索类型，单独作为一个标签放在最后
+const RECOGNIZE_TYPE = 'recognition'
+
 export default () => {
   const t = useI18n()
   const theme = useTheme()
@@ -35,8 +38,12 @@ export default () => {
     global.app_event.searchTypeChanged(type)
   }
 
+  const handleRecognize = () => {
+    global.app_event.showRecognition()
+  }
+
   return (
-    <ScrollView style={styles.container} keyboardShouldPersistTaps={'always'} horizontal={true}>
+    <ScrollView style={styles.container} keyboardShouldPersistTaps={'always'} horizontal={true} showsHorizontalScrollIndicator={false}>
       {
         list.map(t => (
           <TouchableOpacity style={styles.button} onPress={() => { handleTypeChange(t.id) }} key={t.id}>
@@ -44,6 +51,9 @@ export default () => {
           </TouchableOpacity>
         ))
       }
+      <TouchableOpacity style={styles.button} onPress={handleRecognize} key={RECOGNIZE_TYPE}>
+        <Text size={14} style={{ ...styles.buttonText, borderWidth: 1, borderColor: theme['c-primary'], backgroundColor: theme['c-primary-background-active'] }} color={theme['c-primary-font-active']}>{t(`search_type_${RECOGNIZE_TYPE}`)}</Text>
+      </TouchableOpacity>
     </ScrollView>
   )
 }
