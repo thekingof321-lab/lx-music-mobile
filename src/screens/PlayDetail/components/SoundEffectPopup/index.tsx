@@ -32,6 +32,51 @@ const PRESET_LABELS: Record<string, string> = {
   soft: '柔和',
 }
 
+// 分组卡片：圆角描边容器 + 标题
+const Section = ({ title, children }: { title: string, children: React.ReactNode }) => {
+  const theme = useTheme()
+  return (
+    <View style={{ ...styles.section, borderColor: theme['c-border-background'] }}>
+      <View style={styles.sectionTitle}>
+        <View style={{ ...styles.sectionBar, backgroundColor: theme['c-primary'] }} />
+        <Text size={13} color={theme['c-font']} style={styles.sectionTitleText}>{title}</Text>
+      </View>
+      {children}
+    </View>
+  )
+}
+
+// 选项胶囊：选中 = 主色底 + 白字（高对比），未选中 = 描边 + 正常字色
+const Chip = ({ label, active, onPress }: { label: string, active: boolean, onPress: () => void }) => {
+  const theme = useTheme()
+  return (
+    <TouchableOpacity
+      activeOpacity={0.7}
+      style={{
+        ...styles.chip,
+        backgroundColor: active ? theme['c-primary'] : 'transparent',
+        borderColor: active ? theme['c-primary'] : theme['c-500'],
+      }}
+      onPress={onPress}
+    >
+      <Text size={12} style={active ? styles.chipTextActive : null} color={active ? '#FFFFFF' : theme['c-font']}>{label}</Text>
+    </TouchableOpacity>
+  )
+}
+
+const EffectSlider = ({ label, value, onChange }: { label: string, value: number, onChange: (v: number) => void }) => {
+  const theme = useTheme()
+  return (
+    <View style={styles.sliderRow}>
+      <Text size={13} color={theme['c-font']} style={styles.sliderLabel}>{label}</Text>
+      <View style={styles.sliderBox}>
+        <Slider minimumValue={0} maximumValue={100} step={1} value={value} onValueChange={onChange} onSlidingComplete={onChange} />
+      </View>
+      <Text size={12} color={theme['c-font-label']} style={styles.sliderValue}>{`${value}%`}</Text>
+    </View>
+  )
+}
+
 export default forwardRef<SoundEffectPopupType>((_, ref) => {
   const [visible, setVisible] = useState(false)
   const popupRef = useRef<PopupType>(null)
@@ -81,66 +126,54 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
       <Popup ref={popupRef} title="音效设置">
         <ScrollView>
           <View onStartShouldSetResponder={() => true}>
-            <View style={styles.row}>
-              <Text>启用音效（均衡器 / 混响 / 环绕）</Text>
+            <View style={styles.enableRow}>
+              <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效（均衡器 / 混响 / 环绕）" />
             </View>
-            <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效" />
 
-            <View style={styles.section}>
-              <Text size={13} color={theme['c-primary']}>均衡器预设</Text>
+            <Section title="均衡器预设">
               <View style={styles.chips}>
                 {EQ_PRESET_NAMES.map(name => (
-                  <TouchableOpacity
-                    key={name}
-                    style={{ ...styles.chip, backgroundColor: preset === name ? theme['c-primary'] : theme['c-300'], borderColor: theme['c-primary'] }}
-                    onPress={() => { void updateSoundEffect({ preset: name, eqLevels: [] }) }}
-                  >
-                    <Text size={12} color={preset === name ? theme['c-primary-font-active'] : theme['c-font']}>{PRESET_LABELS[name] ?? name}</Text>
-                  </TouchableOpacity>
+                  <Chip key={name} label={PRESET_LABELS[name] ?? name} active={preset === name} onPress={() => { void updateSoundEffect({ preset: name, eqLevels: [] }) }} />
                 ))}
               </View>
-            </View>
+            </Section>
 
-            {bands.length > 0
-              ? (
-                <View style={styles.section}>
-                  <Text size={13} color={theme['c-primary']}>{`自定义均衡器（${bands.length} 段）`}</Text>
+            {
+              bands.length > 0 && (
+                <Section title={`自定义均衡器（${bands.length} 段）`}>
                   {bands.map((band, i) => (
-                    <View key={band.index} style={styles.sliderRow}>
-                      <Text size={12} color={theme['c-font-label']}>{`${band.freq >= 1000 ? `${band.freq / 1000}k` : band.freq}Hz`}</Text>
-                      <Slider
-                        minimumValue={band.min / 100}
-                        maximumValue={band.max / 100}
-                        step={0.5}
-                        value={levels[i] ?? 0}
-                        onValueChange={(v: number) => setLevel(i, v)}
-                        onSlidingComplete={(v: number) => setLevel(i, v)}
-                      />
-                      <Text size={12} color={theme['c-font-label']}>{`${(levels[i] ?? 0) > 0 ? '+' : ''}${(levels[i] ?? 0).toFixed(1)}dB`}</Text>
+                    <View key={band.index} style={styles.eqRow}>
+                      <Text size={12} color={theme['c-font-label']} style={styles.eqFreq}>{`${band.freq >= 1000 ? `${band.freq / 1000}k` : band.freq}Hz`}</Text>
+                      <View style={styles.sliderBox}>
+                        <Slider
+                          minimumValue={band.min / 100}
+                          maximumValue={band.max / 100}
+                          step={0.5}
+                          value={levels[i] ?? 0}
+                          onValueChange={(v: number) => setLevel(i, v)}
+                          onSlidingComplete={(v: number) => setLevel(i, v)}
+                        />
+                      </View>
+                      <Text size={12} color={theme['c-font-label']} style={styles.sliderValue}>{`${(levels[i] ?? 0) > 0 ? '+' : ''}${(levels[i] ?? 0).toFixed(1)}dB`}</Text>
                     </View>
                   ))}
-                </View>
-                )
-              : null}
+                </Section>
+              )
+            }
 
-            <View style={styles.section}>
-              <Text size={13} color={theme['c-primary']}>环境混响</Text>
+            <Section title="环境混响">
               <View style={styles.chips}>
                 {REVERB_NAMES.map((name, i) => (
-                  <TouchableOpacity
-                    key={name}
-                    style={{ ...styles.chip, backgroundColor: reverb === i ? theme['c-primary'] : theme['c-300'], borderColor: theme['c-primary'] }}
-                    onPress={() => { void updateSoundEffect({ reverb: i }) }}
-                  >
-                    <Text size={12} color={reverb === i ? theme['c-primary-font-active'] : theme['c-font']}>{name}</Text>
-                  </TouchableOpacity>
+                  <Chip key={name} label={name} active={reverb === i} onPress={() => { void updateSoundEffect({ reverb: i }) }} />
                 ))}
               </View>
-            </View>
+            </Section>
 
-            <EffectSlider label="低音增强" value={bass} onChange={v => { void updateSoundEffect({ bass: v }) }} />
-            <EffectSlider label="3D 立体环绕" value={virtualValue} onChange={v => { void updateSoundEffect({ virtual: v }) }} />
-            <EffectSlider label="外放音量增强" value={loudness} onChange={v => { void updateSoundEffect({ loudness: v }) }} />
+            <Section title="增强效果">
+              <EffectSlider label="低音增强" value={bass} onChange={v => { void updateSoundEffect({ bass: v }) }} />
+              <EffectSlider label="3D 立体环绕" value={virtualValue} onChange={v => { void updateSoundEffect({ virtual: v }) }} />
+              <EffectSlider label="外放音量增强" value={loudness} onChange={v => { void updateSoundEffect({ loudness: v }) }} />
+            </Section>
 
             <View style={styles.footer}>
               <ButtonPrimary onPress={() => {
@@ -156,22 +189,53 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
     : null
 })
 
-const EffectSlider = ({ label, value, onChange }: { label: string, value: number, onChange: (v: number) => void }) => {
-  const theme = useTheme()
-  return (
-    <View style={styles.sliderRow}>
-      <Text size={13} color={theme['c-font']}>{label}</Text>
-      <Slider minimumValue={0} maximumValue={100} step={1} value={value} onValueChange={onChange} onSlidingComplete={onChange} />
-      <Text size={12} color={theme['c-font-label']}>{`${value}%`}</Text>
-    </View>
-  )
-}
-
 const styles = createStyle({
-  row: { marginBottom: 5 },
-  section: { marginTop: 12, marginBottom: 2 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 },
-  chip: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, marginRight: 6, marginBottom: 6 },
-  sliderRow: { flexDirection: 'row', alignItems: 'center', minHeight: 36 },
+  enableRow: { marginTop: 2 },
+  section: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  sectionTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  sectionTitleText: {
+    fontWeight: '600',
+  },
+  sectionBar: {
+    width: 3,
+    height: 12,
+    borderRadius: 2,
+    marginRight: 6,
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 4 },
+  chip: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  chipTextActive: {
+    fontWeight: '600',
+  },
+  sliderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 40,
+  },
+  eqRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 36,
+  },
+  eqFreq: { width: 44 },
+  sliderLabel: { width: 92 },
+  sliderBox: { flex: 1, paddingHorizontal: 6 },
+  sliderValue: { width: 52, textAlign: 'right' },
   footer: { marginTop: 14, marginBottom: 10 },
 })
