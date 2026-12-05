@@ -12,6 +12,10 @@
 -keep class com.reactnativenavigation.views.element.animators.** { *; }
 # -keepclassmembers class com.reactnativenavigation.views.element.animators.** { *; }
 
+# SoundEffectModule 通过反射读取 RNTP 的 MusicBinder.getPlayback / ExoPlayback.player（取 audioSessionId），
+# release 混淆会把字段重命名导致音效静默失效，必须整体 keep
+-keep class com.guichaguri.trackplayer.** { *; }
+
 
 -keep class org.jaudiotagger.tag.** { *; }
 
