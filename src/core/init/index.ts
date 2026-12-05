@@ -9,6 +9,7 @@ import initSync from './sync'
 import initCommonState from './common'
 import { initDeeplink } from './deeplink'
 import { setApiSource } from '@/core/apiSource'
+import { applySoundEffect } from '@/core/soundEffect'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { checkUpdate } from '@/core/version'
@@ -52,6 +53,7 @@ export default async() => {
   registerPlaybackService()
   bootLog('Playback Service Registered.')
   await initPlayer(setting)
+  void applySoundEffect()
   bootLog('Player inited.')
   await dataInit(setting)
   bootLog('Data inited.')
