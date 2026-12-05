@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import listState from '@/store/list/state'
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from './ListMenu'
@@ -61,6 +61,13 @@ export default () => {
   }, [])
   const hancelScrollToTop = useCallback(() => {
     listRef.current?.scrollToTop()
+  }, [])
+
+  const handleLocatePlaying = useCallback(() => {
+    listRef.current?.scrollToLocate()
+  }, [])
+  const handleLocateIndexChanged = useCallback((index: number) => {
+    activeListRef.current?.setLocateActive(index >= 0)
   }, [])
 
   const showMenu = useCallback((musicInfo: LX.Music.MusicInfo, index: number, position: Position, center = false) => {
@@ -128,7 +135,7 @@ export default () => {
   return (
     <View style={styles.container}>
       <View style={{ zIndex: 2 }}>
-        <ActiveList ref={activeListRef} onShowSearchBar={handleShowSearch} onScrollToTop={hancelScrollToTop} />
+        <ActiveList ref={activeListRef} onShowSearchBar={handleShowSearch} onScrollToTop={hancelScrollToTop} onLocatePlaying={handleLocatePlaying} />
         <MultipleModeBar
           ref={multipleModeBarRef}
           onSwitchMode={hancelSwitchSelectMode}
@@ -147,6 +154,7 @@ export default () => {
           onShowMenu={showMenu}
           onMuiltSelectMode={hancelMultiSelect}
           onSelectAll={isAll => multipleModeBarRef.current?.setIsSelectAll(isAll)}
+          onLocateIndexChanged={handleLocateIndexChanged}
         />
         <ListMusicSearch
           ref={listMusicSearchRef}
