@@ -12,12 +12,10 @@ import { useSettingValue } from '@/store/setting/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT } from '@/config/constant'
 import { type InitState as CommonState } from '@/store/common/state'
-import SearchTypeSelector from '@/screens/Home/Views/Search/SearchTypeSelector'
 import NavTabs from '../components/NavTabs'
 
-const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
-  nav_search: <SearchTypeSelector />,
-}
+// 搜索页的类型标签栏已移到搜索页内部（HeaderBar 上方居中），不再占用顶部 header
+const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {}
 
 
 // const LeftTitle = () => {
