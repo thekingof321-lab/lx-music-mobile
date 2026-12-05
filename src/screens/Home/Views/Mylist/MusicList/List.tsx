@@ -22,6 +22,7 @@ export interface ListProps {
   onShowMenu: (musicInfo: LX.Music.MusicInfo, index: number, position: Position, center?: boolean) => void
   onMuiltSelectMode: () => void
   onSelectAll: (isAll: boolean) => void
+  onLocateIndexChanged?: (index: number) => void
 }
 export interface ListType {
   setIsMultiSelectMode: (isMultiSelectMode: boolean) => void
@@ -31,6 +32,7 @@ export interface ListType {
   getSelectedList: () => LX.List.ListMusics
   scrollToInfo: (info: LX.Music.MusicInfo) => void
   scrollToTop: () => void
+  scrollToLocate: () => void
 }
 
 const usePlayIndex = (currentList: LX.List.ListMusics) => {
@@ -51,7 +53,7 @@ const usePlayIndex = (currentList: LX.List.ListMusics) => {
 }
 
 
-const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, onSelectAll }, ref) => {
+const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, onSelectAll, onLocateIndexChanged }, ref) => {
   // const t = useI18n()
   const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<LX.List.ListMusics>([])
@@ -109,6 +111,12 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       flatListRef.current?.scrollToOffset({
         offset: 0,
         animated: true,
+      })
+    },
+    scrollToLocate() {
+      if (activeIndexRef.current < 0) return
+      requestAnimationFrame(() => {
+        flatListRef.current?.scrollToIndex({ index: Math.floor(activeIndexRef.current / (rowInfo.current.rowNum ?? 1)), viewPosition: 0, animated: true })
       })
     },
   }))
@@ -211,6 +219,11 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }, [])
 
   const activeIndex = usePlayIndex(currentList)
+  const activeIndexRef = useRef(activeIndex)
+  activeIndexRef.current = activeIndex
+  useEffect(() => {
+    onLocateIndexChanged?.(activeIndex)
+  }, [activeIndex, onLocateIndexChanged])
   const handlePlay = (index: number) => {
     if (listState.activeListId == LIST_IDS.PLAY_LATER) {
       // 稍后播放列表：播放指定歌曲并把它从队列中移除
