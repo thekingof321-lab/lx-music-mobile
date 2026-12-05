@@ -240,6 +240,7 @@
   "recognition_tip_sub": "Tap the circle to start. Get closer to the sound source",
   "recording": "Recognizing, please wait…",
   "recognition_no_result": "No song found, try again?",
+  "sound_effect_apply_failed": "Failed to apply sound effect. Play a song first and retry",
   "recognition_pick_song": "Pick a song",
   "setting__other_dislike_list": "Dislike Song Rule",
   "setting__other_dislike_list_label": "Number of rules: {num}",
