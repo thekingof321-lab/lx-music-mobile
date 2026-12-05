@@ -79,7 +79,8 @@ export const applySoundEffect = async(force = false): Promise<boolean> => {
     return false
   }
   const bands = await getSoundEffectBands()
-  const levels = buildEqLevels(bands.length, setting['player.soundEffect.preset'])
+  // 带上用户自定义 EQ 电平：拖过滑条后以自定义为准（切预设时会清空 eqLevels 走预设曲线）
+  const levels = buildEqLevels(bands.length, setting['player.soundEffect.preset'], parseLevels())
   try {
     return await native.apply({
       enabled: true,
