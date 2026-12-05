@@ -13,10 +13,8 @@ const SEARCH_TYPE_LIST = [
   'songlist',
   'singer',
   'album',
+  'recognition',
 ] as const
-
-// 识歌是一个动作，不是搜索类型，单独作为一个标签放在最后
-const RECOGNIZE_TYPE = 'recognition'
 
 export default () => {
   const t = useI18n()
@@ -33,27 +31,22 @@ export default () => {
     return SEARCH_TYPE_LIST.map(type => ({ label: t(`search_type_${type}`), id: type }))
   }, [t])
 
-  const handleTypeChange = (type: SearchType) => {
-    setType(type)
-    global.app_event.searchTypeChanged(type)
-  }
-
-  const handleRecognize = () => {
-    global.app_event.showRecognition()
+  // 与歌/人、歌单等标签同逻辑：单选互斥，选中变大变色
+  const handleTypeChange = (item: SearchType) => {
+    if (item == type) return
+    setType(item)
+    global.app_event.searchTypeChanged(item)
   }
 
   return (
     <ScrollView style={styles.container} keyboardShouldPersistTaps={'always'} horizontal={true} showsHorizontalScrollIndicator={false}>
       {
-        list.map(t => (
-          <TouchableOpacity style={styles.button} onPress={() => { handleTypeChange(t.id) }} key={t.id}>
-            <Text size={type == t.id ? 15 : 14} style={{ ...styles.buttonText, borderWidth: 1, borderColor: type == t.id ? theme['c-primary'] : theme['c-500'], backgroundColor: type == t.id ? theme['c-primary-background-active'] : 'transparent' }} color={type == t.id ? theme['c-primary-font-active'] : theme['c-500']}>{t.label}</Text>
+        list.map(item => (
+          <TouchableOpacity style={styles.button} onPress={() => { handleTypeChange(item.id) }} key={item.id}>
+            <Text size={type == item.id ? 15 : 14} style={{ ...styles.buttonText, borderWidth: 1, borderColor: type == item.id ? theme['c-primary'] : theme['c-500'], backgroundColor: type == item.id ? theme['c-primary-background-active'] : 'transparent' }} color={type == item.id ? theme['c-primary-font-active'] : theme['c-500']}>{item.label}</Text>
           </TouchableOpacity>
         ))
       }
-      <TouchableOpacity style={styles.button} onPress={handleRecognize} key={RECOGNIZE_TYPE}>
-        <Text size={14} style={{ ...styles.buttonText, borderWidth: 1, borderColor: theme['c-primary'], backgroundColor: theme['c-primary-background-active'] }} color={theme['c-primary-font-active']}>{t(`search_type_${RECOGNIZE_TYPE}`)}</Text>
-      </TouchableOpacity>
     </ScrollView>
   )
 }
