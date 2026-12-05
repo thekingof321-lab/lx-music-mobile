@@ -141,7 +141,7 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
 
   private boolean ensureEffects(int session) {
     if (session <= 0) return false;
-    if (effectSession == session && equalizer != null) return true;
+    if (effectSession == session && (equalizer != null || bassBoost != null)) return true;
     releaseAll();
     effectSession = session;
     try { equalizer = new Equalizer(0, session); } catch (Exception e) { Log.w(TAG, "equalizer: " + e.getMessage()); }
@@ -149,7 +149,8 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     try { virtualizer = new Virtualizer(0, session); } catch (Exception e) { Log.w(TAG, "virtual: " + e.getMessage()); }
     try { reverb = new PresetReverb(0, session); } catch (Exception e) { Log.w(TAG, "reverb: " + e.getMessage()); }
     try { loudness = new LoudnessEnhancer(session); } catch (Exception e) { Log.w(TAG, "loudness: " + e.getMessage()); }
-    return equalizer != null;
+    // 设备不支持 Equalizer 时也允许挂其它效果
+    return effectSession == session;
   }
 
   private static boolean getBool(ReadableMap map, String key, boolean def) {
@@ -209,24 +210,29 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
           promise.resolve(false);
           return;
         }
-        short count = equalizer.getNumberOfBands();
-        short[] range = equalizer.getBandLevelRange();
-        ReadableArray levels = options.hasKey("eqLevels") && !options.isNull("eqLevels")
-          ? options.getArray("eqLevels") : null;
-        for (short i = 0; i < count; i++) {
-          int level = 0;
-          if (levels != null && i < levels.size()) level = levels.getInt(i);
-          equalizer.setBandLevel(i, clampShort(level, range[0], range[1]));
+        if (equalizer != null) {
+          short count = equalizer.getNumberOfBands();
+          short[] range = equalizer.getBandLevelRange();
+          ReadableArray levels = options.hasKey("eqLevels") && !options.isNull("eqLevels")
+            ? options.getArray("eqLevels") : null;
+          for (short i = 0; i < count; i++) {
+            int level = 0;
+            if (levels != null && i < levels.size()) level = levels.getInt(i);
+            equalizer.setBandLevel(i, clampShort(level, range[0], range[1]));
+          }
+          equalizer.setEnabled(true);
         }
-        equalizer.setEnabled(true);
 
         if (bassBoost != null) {
-          bassBoost.setStrength(clampShort(getInt(options, "bass", 0), 0, 1000));
-          bassBoost.setEnabled(getInt(options, "bass", 0) > 0);
+          // 滑条值 0-100 → setStrength 实际范围 0-1000
+          int bass = getInt(options, "bass", 0);
+          bassBoost.setStrength(clampShort(bass * 10, 0, 1000));
+          bassBoost.setEnabled(bass > 0);
         }
         if (virtualizer != null) {
-          virtualizer.setStrength(clampShort(getInt(options, "virtual", 0), 0, 1000));
-          virtualizer.setEnabled(getInt(options, "virtual", 0) > 0);
+          int virtual = getInt(options, "virtual", 0);
+          virtualizer.setStrength(clampShort(virtual * 10, 0, 1000));
+          virtualizer.setEnabled(virtual > 0);
         }
         if (reverb != null) {
           int preset = getInt(options, "reverb", PresetReverb.PRESET_NONE);
@@ -234,8 +240,9 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
           reverb.setEnabled(preset > 0);
         }
         if (loudness != null) {
+          // 0-100 → 0-3000 mB（0-30 dB）
           int gain = getInt(options, "loudness", 0);
-          loudness.setTargetGain(Math.max(0, Math.min(2000, gain * 20)));
+          loudness.setTargetGain(Math.max(0, Math.min(3000, gain * 30)));
           loudness.setEnabled(gain > 0);
         }
         promise.resolve(true);
