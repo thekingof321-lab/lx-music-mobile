@@ -10,17 +10,19 @@ import { clearMusicUrl, handleDislikeMusic, handlePlay, handlePlayLater, handleS
 import { createStyle } from '@/utils/tools'
 
 export interface OnlineListProps {
-  onRefresh: ListProps['onRefresh']
+  onRefresh?: ListProps['onRefresh']
   onLoadMore: ListProps['onLoadMore']
   onPlayList?: ListProps['onPlayList']
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
   checkHomePagerIdle?: boolean
   rowType?: RowInfoType
+  onLocateIndexChanged?: ListProps['onLocateIndexChanged']
 }
 export interface OnlineListType {
   setList: (list: LX.Music.MusicInfoOnline[], isAppend?: boolean, showSource?: boolean) => void
   setStatus: (val: Status) => void
+  scrollToLocate: () => void
 }
 
 export default forwardRef<OnlineListType, OnlineListProps>(({
@@ -31,6 +33,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
   ListHeaderComponent,
   checkHomePagerIdle = false,
   rowType,
+  onLocateIndexChanged,
 }, ref) => {
   const listRef = useRef<ListType>(null)
   const multipleModeBarRef = useRef<MultipleModeBarType>(null)
@@ -46,6 +49,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
     },
     setStatus(val) {
       listRef.current?.setStatus(val)
+    },
+    scrollToLocate() {
+      listRef.current?.scrollToLocate()
     },
   }))
 
@@ -97,6 +103,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
           ListHeaderComponent={ListHeaderComponent}
           checkHomePagerIdle={checkHomePagerIdle}
           rowType={rowType}
+          onLocateIndexChanged={onLocateIndexChanged}
         />
         <MultipleModeBar
           ref={multipleModeBarRef}
