@@ -59,10 +59,12 @@ const Pic = ({ componentId, playCount, imgUrl }: {
 
 export interface HeaderProps {
   componentId: string
+  onLocate: () => void
 }
 
 export interface HeaderType {
   setInfo: (info: DetailInfo) => void
+  setLocateActive: (active: boolean) => void
 }
 export interface DetailInfo {
   name: string
@@ -71,15 +73,19 @@ export interface DetailInfo {
   imgUrl?: string
 }
 
-export default forwardRef<HeaderType, HeaderProps>(({ componentId }: { componentId: string }, ref) => {
+export default forwardRef<HeaderType, HeaderProps>(({ componentId, onLocate }: { componentId: string, onLocate: () => void }, ref) => {
   const statusBarHeight = useStatusbarHeight()
   const theme = useTheme()
   const info = useListInfo()
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({ name: '', desc: '', playCount: '', imgUrl: info.img })
+  const [locateActive, setLocateActive] = useState(false)
 
   useImperativeHandle(ref, () => ({
     setInfo(info) {
       setDetailInfo(info)
+    },
+    setLocateActive(active) {
+      setLocateActive(active)
     },
   }), [])
 
@@ -94,7 +100,7 @@ export default forwardRef<HeaderType, HeaderProps>(({ componentId }: { component
           </View>
         </View>
       </View>
-      <ButtonBar />
+      <ButtonBar onLocate={onLocate} locateActive={locateActive} />
       {/* <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View style={{ flexGrow: 0, flexShrink: 1, paddingTop: 5, paddingRight: 5 }}>
               <Text style={{ fontSize: 12, color: AppColors.normal20 }} numberOfLines={ 1 }>{playCount || '-'}</Text>
