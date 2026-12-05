@@ -48,7 +48,7 @@ export default () => {
 
 const styles = createStyle({
   tabs: {
-    flex: 1,
+    // 紧贴内容：主页按钮要紧跟在最后一个导航名后面，而不是被推到最右端
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 8,
