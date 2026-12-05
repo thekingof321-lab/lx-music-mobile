@@ -79,5 +79,10 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
     setting['player.soundEffect.loudness'] = 0
     setting['player.soundEffect.eqLevels'] = '[]'
   }
+  // 2.6：新增主页按钮直达（默认未设置）
+  if (setting.version == '2.5') {
+    setting.version = '2.6'
+    setting['home.directPage'] = ''
+  }
   return setting
 }
