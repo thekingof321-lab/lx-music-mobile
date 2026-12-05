@@ -7,13 +7,19 @@ import { pop } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import commonState from '@/store/common/state'
 import Text from '@/components/common/Text'
+import LocatePlayingBtn from '@/components/common/LocatePlayingBtn'
 import { handleCollect, handlePlay } from './listAction'
 import songlistState from '@/store/songlist/state'
 import { useI18n } from '@/lang'
 import { useListInfo } from './state'
 // import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 
-export default memo(() => {
+interface ActionBarProps {
+  onLocate: () => void
+  locateActive: boolean
+}
+
+export default memo(({ onLocate, locateActive }: ActionBarProps) => {
   const theme = useTheme()
   const t = useI18n()
   const info = useListInfo()
@@ -43,6 +49,7 @@ export default memo(() => {
       <Button onPress={back} style={styles.controlBtn}>
         <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>{t('back')}</Text>
       </Button>
+      <LocatePlayingBtn active={locateActive} onPress={onLocate} size={18} style={styles.locateBtn} />
     </View>
   )
 })
@@ -57,11 +64,17 @@ const styles = createStyle({
   controlBtn: {
     flexGrow: 1,
     flexShrink: 1,
-    width: '33%',
+    width: '30%',
     paddingTop: 12,
     paddingBottom: 12,
     paddingLeft: 10,
     paddingRight: 10,
+  },
+  locateBtn: {
+    width: 40,
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   controlBtnText: {
     fontSize: 13,
