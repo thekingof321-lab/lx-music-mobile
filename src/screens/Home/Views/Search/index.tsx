@@ -27,6 +27,7 @@ interface SearchInfo {
   typeSources: {
     music: LX.OnlineSource | 'all' | null
     songlist: LX.OnlineSource | 'all' | null
+    recognition: LX.OnlineSource | 'all' | null
   }
 }
 
@@ -35,7 +36,7 @@ export default () => {
   const searchTipListRef = useRef<TipListType>(null)
   const listRef = useRef<ListType>(null)
   const layoutHeightRef = useRef<number>(0)
-  const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music', typeSources: { music: null, songlist: null } })
+  const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music', typeSources: { music: null, songlist: null, recognition: null } })
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
   // 当前内容视图类型：recognition 是独立页面，其余类型共用搜索结果列表
   const [viewType, setViewType] = useState<SearchType>('music')
@@ -48,13 +49,19 @@ export default () => {
       // 各搜索类型独立记忆音源：歌/人、歌单默认聚合；专辑/歌手仅酷狗
       searchInfo.current.typeSources.music = info.musicSource ?? null
       searchInfo.current.typeSources.songlist = info.songlistSource ?? null
+      searchInfo.current.typeSources.recognition = info.recognitionSource ?? null
       searchInfo.current.source = info.type == 'music'
         ? info.musicSource
         : info.type == 'songlist'
           ? info.songlistSource
-          : 'kg'
+          : info.type == 'recognition'
+            ? info.recognitionSource ?? 'all'
+            : 'kg'
       setViewType(info.type)
-      if (info.type == 'recognition') return
+      if (info.type == 'recognition') {
+        headerBarRef.current?.setSourceList(searchMusicState.sources, searchInfo.current.source as never)
+        return
+      }
       switch (info.type) {
         case 'music':
           headerBarRef.current?.setSourceList(searchMusicState.sources, searchInfo.current.source as never)
@@ -76,7 +83,13 @@ export default () => {
       searchInfo.current.searchType = type
       setViewType(type)
       void saveSearchSetting({ type })
-      if (type == 'recognition') return
+      // 识歌：独立记忆音源，默认聚合，不受歌手/专辑影响；无结果列表需要加载
+      if (type == 'recognition') {
+        const source = searchInfo.current.typeSources.recognition ?? 'all'
+        searchInfo.current.source = source
+        headerBarRef.current?.setSourceList(searchMusicState.sources, source as never)
+        return
+      }
       // 切换类型时恢复该类型自己记忆的音源（未选过则用默认值）
       switch (type) {
         case 'music':
@@ -141,8 +154,13 @@ export default () => {
       case 'album':
         patch.albumSource = source as never
         break
+      case 'recognition':
+        searchInfo.current.typeSources.recognition = source
+        patch.recognitionSource = source as never
+        break
     }
     void saveSearchSetting(patch)
+    if (searchInfo.current.searchType == 'recognition') return // 识歌页无结果列表
     listRef.current?.loadList(searchState.searchText, source, searchInfo.current.searchType)
   }
   const handleLocate = useCallback(() => {
@@ -195,7 +213,7 @@ export default () => {
       <View style={styles.content} onLayout={handleLayout}>
         {
           viewType == 'recognition'
-            ? <RecognitionView />
+            ? <RecognitionView getSource={() => searchInfo.current.source} />
             : (
                 <>
                   <TipList ref={searchTipListRef} onSearch={handleSearch} />
