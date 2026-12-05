@@ -36,6 +36,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new CryptoPackage());
           packages.add(new UserApiPackage());
           packages.add(new cn.toside.music.mobile.soundeffect.SoundEffectPackage());
+          packages.add(new cn.toside.music.mobile.recognition.RecognitionPackage());
           return packages;
         }
 
