@@ -6,6 +6,7 @@ import { pop } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import commonState from '@/store/common/state'
 import Text from '@/components/common/Text'
+import LocatePlayingBtn from '@/components/common/LocatePlayingBtn'
 import { createStyle } from '@/utils/tools'
 import Image from '@/components/common/Image'
 import { useI18n } from '@/lang'
@@ -16,6 +17,7 @@ const IMAGE_WIDTH = 70
 
 export interface HeaderType {
   setInfo: (info: { name: string, author: string, desc: string, imgUrl?: string | null }) => void
+  setLocateActive: (active: boolean) => void
 }
 
 interface HeaderProps {
@@ -23,22 +25,32 @@ interface HeaderProps {
   info: AlbumDetailInfo
   onPlayAll: () => void
   onCollect: () => void
+  onLocate: () => void
 }
 
-export default forwardRef<HeaderType, HeaderProps>(({ componentId, info: initialInfo, onPlayAll, onCollect }, ref) => {
+export default forwardRef<HeaderType, HeaderProps>(({ componentId, info: initialInfo, onPlayAll, onCollect, onLocate }, ref) => {
   const statusBarHeight = useStatusbarHeight()
   const theme = useTheme()
   const t = useI18n()
-  const [detailInfo, setDetailInfo] = useState({
+  const [detailInfo, setDetailInfo] = useState<{
+    name: string
+    author: string
+    desc: string
+    imgUrl?: string | null
+  }>({
     name: initialInfo.name,
     author: initialInfo.author,
     desc: '',
     imgUrl: initialInfo.img,
   })
+  const [locateActive, setLocateActive] = useState(false)
 
   useImperativeHandle(ref, () => ({
     setInfo(info) {
       setDetailInfo(info)
+    },
+    setLocateActive(active) {
+      setLocateActive(active)
     },
   }), [])
 
@@ -72,6 +84,7 @@ export default forwardRef<HeaderType, HeaderProps>(({ componentId, info: initial
         <Button onPress={back} style={styles.controlBtn}>
           <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>{t('back')}</Text>
         </Button>
+        <LocatePlayingBtn active={locateActive} onPress={onLocate} size={18} style={styles.locateBtn} />
       </View>
     </View>
   )
@@ -114,7 +127,13 @@ const styles = createStyle({
   controlBtn: {
     flexGrow: 1,
     flexShrink: 1,
-    width: '33%',
+    width: '30%',
+  },
+  locateBtn: {
+    width: 40,
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   controlBtnText: {
     fontSize: 13,
