@@ -9,11 +9,12 @@ import { usePlayerMusicInfo } from '@/store/player/hook'
 import Text from '@/components/common/Text'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import commonState from '@/store/common/state'
 import CommentBtn from './CommentBtn'
 import Btn from './Btn'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import DesktopLyricBtn from './DesktopLyricBtn'
+import SoundEffectBtn from '../../components/SoundEffectBtn'
+import SoundEffectPopup, { type SoundEffectPopupType } from '../../components/SoundEffectPopup'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -30,14 +31,18 @@ const Title = () => {
   )
 }
 
-export default memo(() => {
+export default memo(({ componentId }: { componentId: string }) => {
   const popupRef = useRef<SettingPopupType>(null)
+  const soundRef = useRef<SoundEffectPopupType>(null)
 
   const back = () => {
-    void pop(commonState.componentIds.playDetail!)
+    void pop(componentId)
   }
   const showSetting = () => {
     popupRef.current?.show()
+  }
+  const showSoundEffect = () => {
+    soundRef.current?.show()
   }
 
   return (
@@ -49,9 +54,11 @@ export default memo(() => {
         <Title />
         <DesktopLyricBtn />
         <CommentBtn />
+        <SoundEffectBtn onPress={showSoundEffect} />
         <Btn icon="slider" onPress={showSetting} />
       </View>
       <SettingPopup ref={popupRef} position="left" direction="horizontal" />
+      <SoundEffectPopup ref={soundRef} />
     </View>
   )
 })
