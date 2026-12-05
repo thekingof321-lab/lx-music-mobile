@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { View } from 'react-native'
 import { createStyle } from '@/utils/tools'
 
@@ -64,6 +64,12 @@ export default () => {
       drawer.current?.openDrawer()
     })
   }
+  const handleLocate = useCallback(() => {
+    musicListRef.current?.scrollToLocate()
+  }, [])
+  const handleLocateIndexChanged = useCallback((index: number) => {
+    headerBarRef.current?.setLocateActive(index >= 0)
+  }, [])
   const onSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
     boundInfo.current.source = source
     void getBoardsList(source).then(list => {
@@ -132,8 +138,8 @@ export default () => {
       style={{ elevation: 1 }}
     >
       <View style={styles.container}>
-        <HeaderBar ref={headerBarRef} onShowBound={onShowBound} onSourceChange={onSourceChange} />
-        <MusicList ref={musicListRef} />
+        <HeaderBar ref={headerBarRef} onShowBound={onShowBound} onSourceChange={onSourceChange} onLocate={handleLocate} />
+        <MusicList ref={musicListRef} onLocateIndexChanged={handleLocateIndexChanged} />
       </View>
     </DrawerLayoutFixed>
     // <View style={styles.container}>
