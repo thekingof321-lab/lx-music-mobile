@@ -122,8 +122,15 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId, info },
     loadPage(1)
   }
 
+  const handleLocate = () => {
+    listRef.current?.scrollToLocate()
+  }
+  const handleLocateIndexChanged: OnlineListProps['onLocateIndexChanged'] = (index) => {
+    headerRef.current?.setLocateActive(index >= 0)
+  }
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} info={info} onPlayAll={handlePlayAll} onCollect={handleCollectList} />, [])
+  const header = useMemo(() => <Header ref={headerRef} componentId={componentId} info={info} onPlayAll={handlePlayAll} onCollect={handleCollectList} onLocate={handleLocate} />, [])
 
   return <OnlineList
     ref={listRef}
@@ -131,5 +138,6 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId, info },
     onLoadMore={handleLoadMore}
     onRefresh={handleRefresh}
     ListHeaderComponent={header}
+    onLocateIndexChanged={handleLocateIndexChanged}
   />
 })
