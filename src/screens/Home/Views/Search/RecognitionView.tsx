@@ -20,7 +20,7 @@ interface Candidate extends RecognizedSong {
 }
 
 // 识歌页：搜索页的第 5 个同级视图。中央大圆录音按钮为唯一视觉焦点（参考刷歌页布局）
-export default memo(() => {
+export default memo(({ getSource }: { getSource: () => LX.OnlineSource | 'all' }) => {
   const theme = useTheme()
   const t = useI18n()
   const [status, setStatus] = useState<Status>('idle')
@@ -55,8 +55,8 @@ export default memo(() => {
     if (!picked) return
     setPickingIndex(index)
     try {
-      // 用候选歌名/歌手搜索出可播放的 MusicInfo，作为临时列表播放
-      const list = await resolveCandidates([picked], 'kw', 10)
+      // 用候选歌名/歌手按当前所选音源搜索出可播放的 MusicInfo，作为临时列表播放
+      const list = await resolveCandidates([picked], getSource(), 10)
       if (!list.length) {
         setMessage(`${t('recognition_no_result')}（${picked.name}）`)
         return
@@ -77,7 +77,7 @@ export default memo(() => {
     if (!picked) return
     setAddingIndex(index)
     try {
-      const list = await resolveCandidates([picked], 'kw', 1)
+      const list = await resolveCandidates([picked], getSource(), 1)
       if (!list.length) {
         setMessage(`${t('recognition_no_result')}（${picked.name}）`)
         return
