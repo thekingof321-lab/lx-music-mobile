@@ -16,6 +16,9 @@
 # release 混淆会把字段重命名导致音效静默失效，必须整体 keep
 -keep class com.guichaguri.trackplayer.** { *; }
 
+# RNTP 的 LocalPlayback 通过反射调用 SoundEffectBridge.setAudioSessionId，必须 keep
+-keep class cn.toside.music.mobile.soundeffect.SoundEffectBridge { *; }
+
 
 -keep class org.jaudiotagger.tag.** { *; }
 
