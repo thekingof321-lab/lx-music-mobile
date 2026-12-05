@@ -5,6 +5,7 @@ import {
   SYNC_MODE_MODAL,
 } from './screenNames'
 import themeState from '@/store/theme/state'
+import { windowSizeTools } from '@/utils/windowSizeTools'
 
 
 export const getStatusBarStyle = (isDark: boolean) => isDark ? 'light' : 'dark'
@@ -14,6 +15,26 @@ export const dismissOverlay = async(compId: string) => Navigation.dismissOverlay
 export const pop = async(compId: string) => Navigation.pop(compId)
 export const popToRoot = async(compId: string) => Navigation.popToRoot(compId)
 export const popTo = async(compId: string) => Navigation.popTo(compId)
+
+// 播放详情页专用：页面整体从上往下滑出消失（配合下滑返回手势）
+export const popDown = async(compId: string) => Navigation.pop(compId, {
+  animations: {
+    pop: {
+      content: {
+        translationY: {
+          from: 0,
+          to: windowSizeTools.getSize().height,
+          duration: 150,
+        },
+        alpha: {
+          from: 1,
+          to: 0.6,
+          duration: 150,
+        },
+      },
+    },
+  },
+})
 
 export const showPactModal = () => {
   const theme = themeState.theme
