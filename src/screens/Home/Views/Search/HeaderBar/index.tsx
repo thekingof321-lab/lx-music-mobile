@@ -1,4 +1,4 @@
-import { useRef, forwardRef, useImperativeHandle } from 'react'
+import { useRef, forwardRef, useImperativeHandle, useState } from 'react'
 import { View } from 'react-native'
 
 // import music from '@/utils/musicSdk'
@@ -9,6 +9,7 @@ import SourceSelector, {
   type SourceSelectorProps as _SourceSelectorProps,
 } from '@/components/SourceSelector'
 import SearchInput, { type SearchInputType, type SearchInputProps } from './SearchInput'
+import LocatePlayingBtn from '@/components/common/LocatePlayingBtn'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { type Source as MusicSource } from '@/store/search/music/state'
@@ -24,19 +25,22 @@ export interface HeaderBarProps {
   onSearch: SearchInputProps['onSubmit']
   onHideTipList: SearchInputProps['onBlur']
   onShowTipList: SearchInputProps['onTouchStart']
+  onLocate: () => void
 }
 
 export interface HeaderBarType {
   setSourceList: SourceSelectorType['setSourceList']
   setText: SearchInputType['setText']
   blur: SearchInputType['blur']
+  setLocateActive: (active: boolean) => void
 }
 
 
-export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTipSearch, onSearch, onHideTipList, onShowTipList }, ref) => {
+export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTipSearch, onSearch, onHideTipList, onShowTipList, onLocate }, ref) => {
   const sourceSelectorRef = useRef<SourceSelectorType>(null)
   const searchInputRef = useRef<SearchInputType>(null)
   const theme = useTheme()
+  const [locateActive, setLocateActive] = useState(false)
 
   useImperativeHandle(ref, () => ({
     setSourceList(list, source) {
@@ -47,6 +51,9 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTi
     },
     blur() {
       searchInputRef.current?.blur()
+    },
+    setLocateActive(active) {
+      setLocateActive(active)
     },
   }), [])
 
@@ -63,6 +70,7 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTi
         onBlur={onHideTipList}
         onTouchStart={onShowTipList}
       />
+      <LocatePlayingBtn active={locateActive} onPress={onLocate} size={18} style={styles.locateBtn} />
     </View>
   )
 })
@@ -72,10 +80,16 @@ const styles = createStyle({
     flexDirection: 'row',
     height: 38,
     zIndex: 2,
-    paddingRight: 10,
+    paddingRight: 6,
     borderBottomWidth: BorderWidths.normal,
   },
   selector: {
     // width: 86,
+  },
+  locateBtn: {
+    width: 40,
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 })
