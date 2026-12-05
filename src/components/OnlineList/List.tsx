@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
@@ -13,6 +13,7 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
+import { usePlayMusicInfo } from '@/store/player/hook'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
 
@@ -24,13 +25,14 @@ export interface ListProps {
   onShowMenu: (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position, center?: boolean) => void
   onMuiltSelectMode: () => void
   onSelectAll: (isAll: boolean) => void
-  onRefresh: () => void
+  onRefresh?: () => void
   onLoadMore: () => void
   onPlayList?: (index: number) => void
   progressViewOffset?: number
   ListHeaderComponent?: FlatListType['ListEmptyComponent']
   checkHomePagerIdle: boolean
   rowType?: RowInfoType
+  onLocateIndexChanged?: (index: number) => void
 }
 export interface ListType {
   setList: (list: LX.Music.MusicInfoOnline[], isAppend: boolean, showSource: boolean) => void
@@ -41,6 +43,7 @@ export interface ListType {
   getSelectedList: () => LX.Music.MusicInfoOnline[]
   getList: () => LX.Music.MusicInfoOnline[]
   setStatus: (val: Status) => void
+  scrollToLocate: () => void
 }
 export type Status = 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
 
@@ -56,6 +59,7 @@ const List = forwardRef<ListType, ListProps>(({
   ListHeaderComponent,
   checkHomePagerIdle,
   rowType,
+  onLocateIndexChanged,
 }, ref) => {
   // const t = useI18n()
   const theme = useTheme()
@@ -72,6 +76,15 @@ const List = forwardRef<ListType, ListProps>(({
   const rowInfo = useRef(getRowInfo(rowType))
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
+  // 正在播放歌曲定位：响应列表与播放歌曲变化，通知外部按钮状态
+  const playMusicInfo = usePlayMusicInfo()
+  const locateIndexRef = useRef(-1)
+  useEffect(() => {
+    const playingId = playMusicInfo.musicInfo?.id
+    const index = playingId ? currentList.findIndex(m => m.id == playingId) : -1
+    locateIndexRef.current = index
+    onLocateIndexChanged?.(index)
+  }, [currentList, playMusicInfo, onLocateIndexChanged])
   // const currentListIdRef = useRef('')
   // console.log('render music list')
 
@@ -116,6 +129,14 @@ const List = forwardRef<ListType, ListProps>(({
     },
     setStatus(val) {
       setStatus(val)
+    },
+    scrollToLocate() {
+      const index = locateIndexRef.current
+      if (index < 0) return
+      const rowNum = rowInfo.current.rowNum ?? 1
+      requestAnimationFrame(() => {
+        flatListRef.current?.scrollToIndex({ index: Math.floor(index / rowNum), viewPosition: 0, animated: true })
+      })
     },
   }))
 
