@@ -72,7 +72,14 @@ public class RecognitionModule extends ReactContextBaseJavaModule {
             }
             String rawdata = NcmFingerprint.fingerprint(pcm);
             String response = postFingerprint(rawdata);
-            WritableArray result = parseResult(response);
+            JSONObject root = new JSONObject(response);
+            int code = root.optInt("code", -1);
+            WritableArray result = parseResult(root);
+            // 接口明确返回错误码时把原因带给 JS，便于诊断（code=200 但无结果是真没识别到）
+            if (result.size() == 0 && code != 200) {
+                promise.reject("API_" + code, "识歌接口返回异常 code=" + code);
+                return;
+            }
             promise.resolve(result);
         } catch (Exception e) {
             Log.e(TAG, "recognize failed", e);
@@ -120,17 +127,16 @@ public class RecognitionModule extends ReactContextBaseJavaModule {
         }
     }
 
+    /** 与 Go 原版一致：x-www-form-urlencoded 表单（不能用 multipart，服务器解析不到字段） */
     private String postFingerprint(String rawdata) throws Exception {
-        String boundary = "----ncm" + System.currentTimeMillis();
-        StringBuilder sb = new StringBuilder();
-        addField(sb, boundary, "sessionId", UUID.randomUUID().toString());
-        addField(sb, boundary, "algorithmCode", "shazam_v2");
-        addField(sb, boundary, "duration", String.valueOf(RECORD_SECONDS));
-        addField(sb, boundary, "rawdata", rawdata);
-        addField(sb, boundary, "times", "2");
-        addField(sb, boundary, "decrypt", "1");
-        sb.append("--").append(boundary).append("--\r\n");
-        byte[] body = sb.toString().getBytes(StandardCharsets.UTF_8);
+        StringBuilder form = new StringBuilder();
+        form.append("sessionId=").append(urlEncode(UUID.randomUUID().toString()));
+        form.append("&algorithmCode=").append(urlEncode("shazam_v2"));
+        form.append("&duration=").append(RECORD_SECONDS);
+        form.append("&rawdata=").append(urlEncode(rawdata));
+        form.append("&times=2");
+        form.append("&decrypt=1");
+        byte[] body = form.toString().getBytes(StandardCharsets.ISO_8859_1);
 
         HttpURLConnection conn = (HttpURLConnection) new URL(MATCH_URL).openConnection();
         try {
@@ -138,10 +144,11 @@ public class RecognitionModule extends ReactContextBaseJavaModule {
             conn.setDoOutput(true);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(15000);
-            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
             conn.setRequestProperty("Accept", "*/*");
-            conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+            conn.setRequestProperty("Accept-Language", "zh-CN,zh-TW;q=0.9,zh;q=0.8");
+            conn.setRequestProperty("Cache-Control", "no-cache");
+            conn.setRequestProperty("Pragma", "no-cache");
             OutputStream os = conn.getOutputStream();
             os.write(body);
             os.flush();
@@ -157,10 +164,8 @@ public class RecognitionModule extends ReactContextBaseJavaModule {
         }
     }
 
-    private static void addField(StringBuilder sb, String boundary, String name, String value) {
-        sb.append("--").append(boundary).append("\r\n");
-        sb.append("Content-Disposition: form-data; name=\"").append(name).append("\"\r\n\r\n");
-        sb.append(value).append("\r\n");
+    private static String urlEncode(String value) throws Exception {
+        return java.net.URLEncoder.encode(value, "UTF-8");
     }
 
     private static byte[] readAll(java.io.InputStream is) throws Exception {
@@ -172,10 +177,9 @@ public class RecognitionModule extends ReactContextBaseJavaModule {
     }
 
     /** Parse response.data.result -> array of {name, artist}. */
-    private WritableArray parseResult(String json) {
+    private WritableArray parseResult(JSONObject root) {
         WritableArray list = Arguments.createArray();
         try {
-            JSONObject root = new JSONObject(json);
             JSONObject data = root.optJSONObject("data");
             if (data == null) return list;
             JSONArray result = data.optJSONArray("result");
