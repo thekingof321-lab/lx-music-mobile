@@ -14,18 +14,21 @@ import { createStyle } from '@/utils/tools'
 import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
 import { addHistoryWord } from '@/core/search/search'
+import SearchTypeSelector from './SearchTypeSelector'
+import RecognitionPopup, { type RecognitionPopupType } from './RecognitionPopup'
 
 
 interface SearchInfo {
   temp_source: LX.OnlineSource
   source: LX.OnlineSource | 'all'
-  searchType: 'music' | 'songlist'
+  searchType: SearchType
 }
 
 export default () => {
   const headerBarRef = useRef<HeaderBarType>(null)
   const searchTipListRef = useRef<TipListType>(null)
   const listRef = useRef<ListType>(null)
+  const recognitionPopupRef = useRef<RecognitionPopupType>(null)
   const layoutHeightRef = useRef<number>(0)
   const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music' })
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
@@ -84,12 +87,17 @@ export default () => {
       void addHistoryWord(text)
       listRef.current?.loadList(text, searchInfo.current.source, 'music')
     }
+    const handleShowRecognition = () => {
+      recognitionPopupRef.current?.show()
+    }
     global.app_event.on('searchQueryText', handleSearchQuery)
     global.app_event.on('searchTypeChanged', handleTypeChange)
+    global.app_event.on('showRecognition', handleShowRecognition)
 
     return () => {
       global.app_event.off('searchQueryText', handleSearchQuery)
       global.app_event.off('searchTypeChanged', handleTypeChange)
+      global.app_event.off('showRecognition', handleShowRecognition)
     }
   }, [])
 
@@ -132,6 +140,9 @@ export default () => {
 
   return (
     <View style={styles.container}>
+      <View style={styles.typeSelectorWrap}>
+        <SearchTypeSelector />
+      </View>
       <HeaderBar
         ref={headerBarRef}
         onSourceChange={handleSourceChange}
@@ -144,6 +155,7 @@ export default () => {
         <TipList ref={searchTipListRef} onSearch={handleSearch} />
         <List ref={listRef} onSearch={handleSearch} />
       </View>
+      <RecognitionPopup ref={recognitionPopupRef} />
     </View>
   )
 }
@@ -152,6 +164,11 @@ const styles = createStyle({
   container: {
     width: '100%',
     flex: 1,
+  },
+  typeSelectorWrap: {
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     flex: 1,
