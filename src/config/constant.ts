@@ -154,6 +154,7 @@ export const DEFAULT_SETTING = {
     songlistSource: 'all' as LX.OnlineSource | 'all',
     singerSource: 'kg' as LX.OnlineSource,
     albumSource: 'kg' as LX.OnlineSource,
+    recognitionSource: 'all' as LX.OnlineSource | 'all',
   },
 
   viewPrevState: {
