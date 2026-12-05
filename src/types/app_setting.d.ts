@@ -142,6 +142,17 @@ declare global {
       'player.playbackRate': number
 
       /**
+       * 音效开关与预设
+       */
+      'player.soundEffect.enabled': boolean
+      'player.soundEffect.preset': string
+      'player.soundEffect.reverb': number
+      'player.soundEffect.bass': number
+      'player.soundEffect.virtual': number
+      'player.soundEffect.loudness': number
+      'player.soundEffect.eqLevels': string
+
+      /**
        * 缓存大小设置 unit MiB
        */
       'player.cacheSize': string
