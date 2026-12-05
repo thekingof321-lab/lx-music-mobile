@@ -259,6 +259,23 @@ const shuffle = <T,>(list: T[]): T[] => {
   return result
 }
 
+// 打散同一歌手的连续歌曲（歌单来源常出现同一歌手连排），随机挑一个与上一首不同歌手的歌
+const scatterArtists = (list: LX.Music.MusicInfo[]): LX.Music.MusicInfo[] => {
+  const pool = [...list]
+  const result: LX.Music.MusicInfo[] = []
+  let lastSinger: string | null = null
+  while (pool.length) {
+    const diff: number[] = []
+    for (let i = 0; i < pool.length; i++) {
+      if (pool[i].singer != lastSinger) diff.push(i)
+    }
+    const idx = diff.length ? diff[Math.floor(Math.random() * diff.length)] : 0
+    lastSinger = pool[idx].singer
+    result.push(pool.splice(idx, 1)[0])
+  }
+  return result
+}
+
 // 兼容不同平台返回格式：已是新格式（带 meta）直接使用，旧格式补齐默认字段后再转换
 const normalizeMusicInfo = (m: any, fallbackSource: LX.OnlineSource): LX.Music.MusicInfo | null => {
   if (!m || !m.name) return null
@@ -340,7 +357,7 @@ export const startShuage = async(sceneId: string): Promise<boolean> => {
       if (list[i]) merged.push(list[i])
     }
   }
-  let songs = shuffle(deduplicationList(merged))
+  let songs = scatterArtists(shuffle(deduplicationList(merged)))
   if (!songs.length) {
     toast('歌曲抓取失败，请重试')
     return false
