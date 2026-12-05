@@ -1,11 +1,13 @@
-import { memo, useMemo } from 'react'
-import { View } from 'react-native'
+import { memo, useMemo, useRef } from 'react'
+import { PanResponder, View } from 'react-native'
 import { useKeyboard } from '@/utils/hooks'
 
 import Pic from './components/Pic'
 import Title from './components/Title'
 import PlayInfo from './components/PlayInfo'
 import ControlBtn from './components/ControlBtn'
+import { navigations } from '@/navigation'
+import commonState from '@/store/common/state'
 import { createStyle } from '@/utils/tools'
 // import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -18,8 +20,23 @@ export default memo(({ isHome = false }: { isHome?: boolean }) => {
   const theme = useTheme()
   const autoHidePlayBar = useSettingValue('common.autoHidePlayBar')
 
+  // 上滑手势打开播放详情页：capture 阶段判定方向，向上滑动才接管；
+  // 起手在进度条上先左右滑时这里不拦截，进度条照常拖动
+  const pushDetail = useRef(() => {
+    navigations.pushPlayDetailScreen(commonState.componentIds.home!)
+  }).current
+  const panResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => g.dy < -18 && Math.abs(g.dy) > Math.abs(g.dx) + 6,
+    onPanResponderRelease: (_, g) => {
+      if (g.dy < -40) pushDetail()
+    },
+    onPanResponderTerminate: (_, g) => {
+      if (g.dy < -40) pushDetail()
+    },
+  })).current
+
   const playerComponent = useMemo(() => (
-    <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+    <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }} {...panResponder.panHandlers}>
       <Pic isHome={isHome} />
       <View style={styles.center}>
         <View style={styles.topRow}>
