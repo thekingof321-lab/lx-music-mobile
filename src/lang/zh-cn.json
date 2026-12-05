@@ -240,6 +240,7 @@
   "recognition_tip_sub": "点击圆形按钮开始，靠近音源更准",
   "recording": "识别中，请稍候…",
   "recognition_no_result": "没有识别到歌曲，再试一次？",
+  "sound_effect_apply_failed": "音效应用失败：请先播放歌曲后重试",
   "recognition_pick_song": "选择歌曲",
   "setting__other_dislike_list": "「不喜欢的歌曲」规则",
   "setting__other_dislike_list_label": "规则数量：{num}",
