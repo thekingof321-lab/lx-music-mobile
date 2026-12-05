@@ -149,6 +149,11 @@ export const DEFAULT_SETTING = {
     temp_source: 'kw' as LX.OnlineSource,
     source: 'all' as LX.OnlineSource | 'all',
     type: 'music' as 'music' | 'songlist' | 'singer' | 'album' | 'recognition',
+    // 各搜索类型独立记忆音源：歌/人、歌单默认聚合，专辑/歌手仅支持酷狗
+    musicSource: 'all' as LX.OnlineSource | 'all',
+    songlistSource: 'all' as LX.OnlineSource | 'all',
+    singerSource: 'kg' as LX.OnlineSource,
+    albumSource: 'kg' as LX.OnlineSource,
   },
 
   viewPrevState: {
