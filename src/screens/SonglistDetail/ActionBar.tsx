@@ -57,6 +57,7 @@ export default memo(({ onLocate, locateActive }: ActionBarProps) => {
 const styles = createStyle({
   container: {
     flexDirection: 'row',
+    alignItems: 'center',
     width: '100%',
     flexGrow: 0,
     flexShrink: 0,
@@ -64,7 +65,6 @@ const styles = createStyle({
   controlBtn: {
     flexGrow: 1,
     flexShrink: 1,
-    width: '30%',
     paddingTop: 12,
     paddingBottom: 12,
     paddingLeft: 10,
@@ -72,9 +72,11 @@ const styles = createStyle({
   },
   locateBtn: {
     width: 40,
-    height: '100%',
+    // 不能用 height:'100%'：本组件在 FlatList 头部内，百分比会按视口高度解析，把表头撑到整屏
     alignItems: 'center',
     justifyContent: 'center',
+    paddingTop: 12,
+    paddingBottom: 12,
   },
   controlBtnText: {
     fontSize: 13,
