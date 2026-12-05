@@ -7,6 +7,7 @@ import { isTempId, isEmpty } from './utils'
 import { exitApp } from '@/core/common'
 import { getCurrentTrackId } from './playList'
 import { pause, play, playNext, playPrev } from '@/core/player/player'
+import { applySoundEffect } from '@/core/soundEffect'
 
 let isInitialized = false
 
@@ -93,6 +94,7 @@ const registerPlaybackService = async() => {
       case TPState.Playing:
         global.app_event.playerPlaying()
         global.app_event.play()
+        void applySoundEffect()
         break
       case TPState.Buffering:
         global.app_event.pause()
