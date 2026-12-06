@@ -216,6 +216,11 @@ export default forwardRef<PopupType, PopupProps>(({
       <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
         <Animated.View
           style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'], transform: [{ translateY }] }}
+          // 第46轮修复：面板必须消费触摸。RN Android 中普通 View 不消费触摸事件，
+          // 面板内空白处的点击会穿透到 Modal 的背景 TouchableWithoutFeedback，
+          // 表现为「弹窗内点一下空白就关闭」。加 responder 拦截后，面板内点击不再关闭；
+          // 面板外（灰色遮罩区）点击关闭、标题栏下拉关闭、右上角 X 关闭均保留。
+          onStartShouldSetResponder={() => true}
         >
           <View style={styles.header} {...headerPanResponder.panHandlers}>
             <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
