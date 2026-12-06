@@ -22,20 +22,25 @@ export const handlePlay = (listId: SelectInfo['listId'], index: SelectInfo['inde
   void playList(listId, index)
 }
 export const handlePlayLater = (listId: SelectInfo['listId'], musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList'], onCancelSelect: () => void) => {
-  const addCount = selectedList.length || 1
-  const prevLen = playerState.tempPlayList.length
-  if (selectedList.length) {
-    addTempPlayList(selectedList.map(s => ({ listId, musicInfo: s, isTempPlay: true })))
+  // 第48轮去重：同一首歌在待播列表里时只允许加一次；重复操作提示。
+  // 已在待播中播放过的歌会被移出队列（playTempPlayListIndex 播放即移除），自然允许再次添加。
+  const incoming = selectedList.length ? selectedList : [musicInfo]
+  const existIds = new Set(playerState.tempPlayList.map(i => i.musicInfo.id))
+  const newItems = incoming.filter(s => !existIds.has(s.id))
+  const skipped = incoming.length - newItems.length
+  if (!newItems.length) {
+    toast('您已经添加过待播了')
     onCancelSelect()
-  } else {
-    addTempPlayList([{ listId, musicInfo, isTempPlay: true }])
+    return
   }
-  // 加入成功提示：单首报在待播列表中的排序位置，批量报总数
-  if (addCount > 1) {
-    toast(`已加入待播列表，共 ${prevLen + addCount} 首`)
+  addTempPlayList(newItems.map(s => ({ listId, musicInfo: s, isTempPlay: true })))
+  // 加入成功提示：单首报在待播列表中的排序位置，批量报总数（重复的顺带说明）
+  if (newItems.length > 1) {
+    toast(`已加入待播列表，共 ${newItems.length} 首${skipped ? `，${skipped} 首已存在跳过` : ''}`)
   } else {
-    toast(`已加入待播列表第 ${prevLen + 1} 首`)
+    toast(`已加入待播列表第 ${playerState.tempPlayList.length} 首${skipped ? `，${skipped} 首已存在跳过` : ''}`)
   }
+  onCancelSelect()
 }
 
 export const handleRemove = (listId: SelectInfo['listId'], musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList'], onCancelSelect: () => void) => {
