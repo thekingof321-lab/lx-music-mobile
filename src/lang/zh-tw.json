@@ -493,6 +493,8 @@
   "timeout_exit_tip_cancel": "已取消定時停止播放",
   "timeout_exit_tip_max": "最多只能設定 {num} 分鐘哦",
   "timeout_exit_tip_off": "設定定時停止播放",
+  "timeout_exit_tip_done": "定時時間到，已停止播放",
+  "timeout_exit_title": "定時關閉",
   "timeout_exit_tip_on": "{time} 後停止播放",
   "toggle_source": "變更來源",
   "toggle_source_failed": "變更來源失敗，請嘗試手動在搜尋頁指定其他音樂串流平台搜尋該歌曲播放",
