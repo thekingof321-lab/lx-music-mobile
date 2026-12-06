@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
-import Popup, { type PopupType, type PopupProps, usePopupScroll } from '@/components/common/Popup'
+import Popup, { type PopupType, type PopupProps } from '@/components/common/Popup'
 import { useI18n } from '@/lang'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
@@ -20,7 +20,6 @@ export interface SettingPopupType {
 export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...props }, ref) => {
   const [visible, setVisible] = useState(false)
   const popupRef = useRef<PopupType>(null)
-  const sc = usePopupScroll()
   // console.log('render import export')
   const t = useI18n()
 
@@ -41,7 +40,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
     visible
       ? (
         <Popup ref={popupRef} title={t('play_detail_setting_title')} onPullClose={() => popupRef.current?.setVisible(false)} {...props}>
-          <ScrollView onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll}>
+          <ScrollView>
             <>
               <SettingLyricProgress />
               <SettingVolume />
