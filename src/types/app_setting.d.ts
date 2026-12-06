@@ -147,9 +147,12 @@ declare global {
       'player.soundEffect.enabled': boolean
       'player.soundEffect.preset': string
       'player.soundEffect.reverb': number
+      'player.soundEffect.reverbWet': number
       'player.soundEffect.bass': number
       'player.soundEffect.virtual': number
+      'player.soundEffect.virtualSpeed': number
       'player.soundEffect.loudness': number
+      'player.soundEffect.pitch': number
       'player.soundEffect.eqLevels': string
 
       /**
@@ -171,6 +174,11 @@ declare global {
        * 定时暂停播放-是否等待歌曲播放完毕再暂停
        */
       'player.timeoutExitPlayed': boolean
+
+      /**
+       * 定时结束后是否关闭软件
+       */
+      'player.timeoutExitCloseApp': boolean
 
       /**
        * 点击相同列表内的歌曲切歌时是否清空已播放列表（随机模式下列表内所有歌曲会重新参与随机）
