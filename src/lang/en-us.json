@@ -493,6 +493,8 @@
   "timeout_exit_tip_cancel": "Timeout stop playing has been cancelled",
   "timeout_exit_tip_max": "You can only set up to {num} minutes",
   "timeout_exit_tip_off": "Set timer to stop playing",
+  "timeout_exit_tip_done": "Timer finished, playback stopped",
+  "timeout_exit_title": "Sleep Timer",
   "timeout_exit_tip_on": "Stop playing after {time}",
   "toggle_source": "Change Source",
   "toggle_source_failed": "Failed to change the source. Please try to manually search for the song on the search page by specifying another service.",
