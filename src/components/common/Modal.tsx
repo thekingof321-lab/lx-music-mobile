@@ -1,7 +1,8 @@
 // import { createStyle } from '@/utils/tools'
-import { useImperativeHandle, forwardRef, useState, useMemo } from 'react'
+import { useImperativeHandle, forwardRef, useState, useMemo, useRef, useEffect } from 'react'
 import { Modal, TouchableWithoutFeedback, View, type ModalProps as _ModalProps } from 'react-native'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { markPopupOpen, markPopupClose } from '@/utils/popupGuard'
 // import { useWindowSize } from '@/utils/hooks'
 
 // const styles = createStyle({
@@ -56,24 +57,34 @@ export default forwardRef<ModalType, ModalProps>(({
   const [visible, setVisible] = useState(false)
   // const { window: windowSize } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
+  const visibleRef = useRef(false)
+  visibleRef.current = visible
+  // 卸载兜底：防止异常卸载路径漏掉计数导致详情页手势永久让位
+  useEffect(() => () => {
+    if (visibleRef.current) markPopupClose()
+  }, [])
+  // 所有开/关路径统一走这里，向 popupGuard 汇报，供播放详情页手势让位判断
+  const setTrackedVisible = (_visible: boolean) => {
+    if (visible == _visible) return
+    if (_visible) markPopupOpen()
+    else markPopupClose()
+    setVisible(_visible)
+    if (!_visible) onHide()
+  }
   const handleRequestClose = () => {
     if (keyHide) {
-      setVisible(false)
-      onHide()
+      setTrackedVisible(false)
     }
   }
   const handleBgClose = () => {
     if (bgHide) {
-      setVisible(false)
-      onHide()
+      setTrackedVisible(false)
     }
   }
 
   useImperativeHandle(ref, () => ({
-    setVisible(_visible) {
-      if (visible == _visible) return
-      setVisible(_visible)
-      if (!_visible) onHide()
+    setVisible(_visible: boolean) {
+      setTrackedVisible(_visible)
     },
   }))
 
