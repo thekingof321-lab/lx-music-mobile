@@ -17,14 +17,16 @@ export default async(setting: LX.AppSetting) => {
     movePlayedToTop()
   }
 
-  // 第49轮：已试听列表按最近播放排序——刚播过的歌立刻上升到第 1 位，
-  // 而不是保留原来的位置。仅在当前播放的就是已试听列表（DEFAULT）里的歌时触发。
+  // 已试听列表按最近播放排序（第50轮规则修正）：
+  // - 在已试听列表【内】播放的歌曲不改变位置（否则播完一首另一首顶到第 1，
+  //   无限循环互相顶位）；
+  // - 仅【其它列表】播放的歌曲才顶到已试听列表第 1 位（最近播放优先）。
   // lastMovedId：暂停后恢复播放会再次触发 play 事件，同一首歌只移动一次。
   let lastMovedId = ''
   const movePlayedToTop = () => {
     const playInfo = playerState.playInfo
     const musicInfo = playerState.playMusicInfo.musicInfo
-    if (!musicInfo || playInfo.playerListId != LIST_IDS.DEFAULT || playerState.playMusicInfo.isTempPlay) return
+    if (!musicInfo || playInfo.playerListId == LIST_IDS.DEFAULT || playerState.playMusicInfo.isTempPlay) return
     if (musicInfo.id == lastMovedId) return
     const list = getListMusicSync(LIST_IDS.DEFAULT) as LX.Music.MusicInfo[] | undefined
     if (!list?.length) return
