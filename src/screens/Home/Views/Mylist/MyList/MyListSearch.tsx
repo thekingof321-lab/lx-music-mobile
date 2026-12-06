@@ -1,0 +1,165 @@
+import { useEffect, useMemo, useState } from 'react'
+import { FlatList, TouchableOpacity, View } from 'react-native'
+
+import Input from '@/components/common/Input'
+import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
+import { useTheme } from '@/store/theme/hook'
+import { useMyList } from '@/store/list/hook'
+import { usePlayMusicInfo } from '@/store/player/hook'
+import { getListMusics } from '@/utils/listManage'
+import { LIST_IDS } from '@/config/constant'
+import { createStyle } from '@/utils/tools'
+import { handlePlay } from '@/screens/Home/Views/Mylist/MusicList/listAction'
+
+// ===== 我的列表页全局搜索（第49轮） =====
+// 在「我的列表」抽屉顶部加搜索框，搜索范围 = 所有列表（已试听/我的收藏/
+// 待播/临时 + 用户自建列表）里的歌曲，结果点按即播放。
+
+interface SearchItem {
+  musicInfo: LX.Music.MusicInfo
+  listId: string
+  listName: string
+  index: number
+}
+
+const getListName = (id: string, userLists: LX.List.MyListInfo[]) => {
+  switch (id) {
+    case LIST_IDS.DEFAULT: return '已试听列表'
+    case LIST_IDS.LOVE: return '我的收藏'
+    case LIST_IDS.PLAY_LATER: return '待播列表'
+    case LIST_IDS.TEMP: return '临时列表'
+    default: return userLists.find(l => l.id == id)?.name ?? ''
+  }
+}
+
+export default ({ onQueryChange }: { onQueryChange: (q: string) => void }) => {
+  const theme = useTheme()
+  const myList = useMyList()
+  const playMusicInfo = usePlayMusicInfo()
+  const [text, setText] = useState('')
+  const [allSongs, setAllSongs] = useState<SearchItem[]>([])
+  const [loaded, setLoaded] = useState(false)
+
+  // 打开抽屉后把所有列表的歌曲拉一遍建立搜索索引（含列表归属信息）
+  useEffect(() => {
+    let cancelled = false
+    const ids = [LIST_IDS.PLAY_LATER, LIST_IDS.DEFAULT, LIST_IDS.LOVE, LIST_IDS.TEMP, ...myList.map(l => l.id)]
+    void Promise.all(ids.map(async id => ({ id, list: await getListMusics(id) }))).then(groups => {
+      if (cancelled) return
+      const items: SearchItem[] = []
+      for (const g of groups) {
+        const listName = getListName(g.id, myList)
+        g.list.forEach((m, i) => {
+          items.push({ musicInfo: m, listId: g.id, listName, index: i })
+        })
+      }
+      setAllSongs(items)
+      setLoaded(true)
+    })
+    return () => { cancelled = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const results = useMemo(() => {
+    const q = text.trim().toLowerCase()
+    if (!q) return []
+    return allSongs.filter(m =>
+      m.musicInfo.name?.toLowerCase().includes(q) ||
+      m.musicInfo.singer?.toLowerCase().includes(q) ||
+      m.musicInfo.meta.albumName?.toLowerCase().includes(q))
+  }, [text, allSongs])
+
+  const handleChangeText = (t: string) => {
+    setText(t)
+    onQueryChange(t.trim())
+  }
+
+  const handlePlayItem = (item: SearchItem) => {
+    global.app_event.changeLoveListVisible(false)
+    handlePlay(item.listId, item.index)
+  }
+
+  const hasQuery = text.trim().length > 0
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.searchBox}>
+        <Input
+          onChangeText={handleChangeText}
+          placeholder="搜索所有列表中的歌曲"
+          value={text}
+          style={styles.input}
+          clearBtn
+        />
+      </View>
+      {hasQuery
+        ? (
+          <View style={styles.results}>
+            {!loaded
+              ? <Text size={12} color={theme['c-font-label']} style={styles.tip}>正在加载列表索引…</Text>
+              : results.length
+                ? (
+                  <FlatList
+                    data={results}
+                    keyExtractor={(item, i) => `${item.listId}_${item.musicInfo.id}_${i}`}
+                    renderItem={({ item }) => {
+                      const active = playMusicInfo?.musicInfo?.id == item.musicInfo.id
+                      return (
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          style={{ ...styles.row, borderBottomColor: theme['c-border-background'] }}
+                          onPress={() => handlePlayItem(item)}
+                        >
+                          <View style={styles.rowInfo}>
+                            <Text size={14} numberOfLines={1} color={active ? theme['c-primary'] : theme['c-font']}>{item.musicInfo.name}</Text>
+                            <Text size={11} numberOfLines={1} color={theme['c-font-label']}>{`${item.musicInfo.singer} · ${item.listName}`}</Text>
+                          </View>
+                          <Icon name={active ? 'volume-higt' : 'play-outline'} size={14} color={theme['c-primary']} />
+                        </TouchableOpacity>
+                      )
+                    }}
+                  />
+                )
+                : <Text size={12} color={theme['c-font-label']} style={styles.tip}>没有找到匹配的歌曲</Text>}
+          </View>
+        )
+        : null}
+    </View>
+  )
+}
+
+const styles = createStyle({
+  container: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  searchBox: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  input: {
+    height: 36,
+  },
+  results: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 200,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    gap: 10,
+  },
+  rowInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  tip: {
+    textAlign: 'center',
+    marginTop: 30,
+  },
+})
