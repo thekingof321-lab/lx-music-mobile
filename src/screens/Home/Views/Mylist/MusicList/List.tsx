@@ -23,6 +23,8 @@ export interface ListProps {
   onMuiltSelectMode: () => void
   onSelectAll: (isAll: boolean) => void
   onLocateIndexChanged?: (index: number) => void
+  /** 正反序切换状态回调（第48轮，供按钮显示激活态） */
+  onReverseChanged?: (reversed: boolean) => void
 }
 export interface ListType {
   setIsMultiSelectMode: (isMultiSelectMode: boolean) => void
@@ -33,6 +35,8 @@ export interface ListType {
   scrollToInfo: (info: LX.Music.MusicInfo) => void
   scrollToTop: () => void
   scrollToLocate: () => void
+  /** 切换正反序显示（第一变倒数第一，仅视图，不改列表存储顺序） */
+  toggleReverse: () => void
 }
 
 const usePlayIndex = (currentList: LX.List.ListMusics) => {
@@ -53,10 +57,14 @@ const usePlayIndex = (currentList: LX.List.ListMusics) => {
 }
 
 
-const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, onSelectAll, onLocateIndexChanged }, ref) => {
+const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, onSelectAll, onLocateIndexChanged, onReverseChanged }, ref) => {
   // const t = useI18n()
   const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<LX.List.ListMusics>([])
+  // 正反序（第48轮）：倒序显示当前列表
+  const [reversed, setReversed] = useState(false)
+  const reversedRef = useRef(false)
+  reversedRef.current = reversed
   const listFirstScrollRef = useRef(false)
   const isMultiSelectModeRef = useRef(false)
   const selectModeRef = useRef<SelectMode>('single')
@@ -104,7 +112,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       void getListMusics(listState.activeListId).then((list) => {
         const index = list.findIndex(m => m.id == info.id)
         if (index < 0) return
-        flatListRef.current?.scrollToIndex({ index: Math.floor(index / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: true })
+        const displayIdx = reversedRef.current ? list.length - 1 - index : index
+        flatListRef.current?.scrollToIndex({ index: Math.floor(displayIdx / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: true })
       })
     },
     scrollToTop() {
@@ -115,8 +124,16 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     },
     scrollToLocate() {
       if (activeIndexRef.current < 0) return
+      // 正反序时换算显示下标
+      const displayIdx = reversedRef.current ? currentList.length - 1 - activeIndexRef.current : activeIndexRef.current
       requestAnimationFrame(() => {
-        flatListRef.current?.scrollToIndex({ index: Math.floor(activeIndexRef.current / (rowInfo.current.rowNum ?? 1)), viewPosition: 0, animated: true })
+        flatListRef.current?.scrollToIndex({ index: Math.floor(displayIdx / (rowInfo.current.rowNum ?? 1)), viewPosition: 0, animated: true })
+      })
+    },
+    toggleReverse() {
+      setReversed(v => {
+        onReverseChanged?.(!v)
+        return !v
       })
     },
   }))
@@ -127,6 +144,9 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       if (currentListIdRef.current == id) return
       isUpdateingList = true
       setList([])
+      // 切换列表时恢复正序（第48轮）
+      setReversed(false)
+      onReverseChanged?.(false)
       currentListIdRef.current = id
       if (id == LIST_IDS.PLAY_LATER) { // 稍后播放列表数据来自播放队列
         requestAnimationFrame(() => {
@@ -152,7 +172,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
               waitJumpListPositionRef.current = false
               if (playerState.playMusicInfo.listId == id && playerState.playInfo.playIndex > -1) {
                 try {
-                  flatListRef.current?.scrollToIndex({ index: Math.floor(playerState.playInfo.playIndex / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: false })
+                  const displayIdx = reversedRef.current ? list.length - 1 - playerState.playInfo.playIndex : playerState.playInfo.playIndex
+                  flatListRef.current?.scrollToIndex({ index: Math.floor(displayIdx / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: false })
                   return
                 } catch {}
               }
@@ -180,14 +201,16 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         if (listId != listState.activeListId) {
           setActiveList(listId)
           if (currentListIdRef.current != listId) waitJumpListPositionRef.current = true
-        } else if (playerState.playInfo.playIndex > -1) {
-          if (isUpdateingList) waitJumpListPositionRef.current = true
-          else {
-            try {
-              flatListRef.current?.scrollToIndex({ index: Math.floor(playerState.playInfo.playIndex / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: true })
-            } catch {}
+          } else if (playerState.playInfo.playIndex > -1) {
+            if (isUpdateingList) waitJumpListPositionRef.current = true
+            else {
+              try {
+                const playIdx = playerState.playInfo.playIndex
+                const displayIdx = reversedRef.current ? currentList.length - 1 - playIdx : playIdx
+                flatListRef.current?.scrollToIndex({ index: Math.floor(displayIdx / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: true })
+              } catch {}
+            }
           }
-        }
       })
     }
     if (global.lx.jumpMyListPosition) {
@@ -225,12 +248,14 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     onLocateIndexChanged?.(activeIndex)
   }, [activeIndex, onLocateIndexChanged])
   const handlePlay = (index: number) => {
+    // 正反序显示时，显示下标换算回真实列表下标
+    const realIndex = reversedRef.current ? currentList.length - 1 - index : index
     if (listState.activeListId == LIST_IDS.PLAY_LATER) {
       // 稍后播放列表：播放指定歌曲并把它从队列中移除
-      void playTempPlayListIndex(index)
+      void playTempPlayListIndex(realIndex)
       return
     }
-    void playList(listState.activeListId, index)
+    void playList(listState.activeListId, realIndex)
   }
 
   const handleUpdateSelectedList = (newList: LX.List.ListMusics) => {
@@ -320,12 +345,18 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
   }
 
+  // 显示列表（正反序视图切换，不改存储顺序）
+  const displayList = useMemo(
+    () => (reversed ? [...currentList].reverse() : currentList),
+    [currentList, reversed],
+  )
+
   return (
     <FlatList
       ref={flatListRef}
       onScroll={handleScroll}
       style={styles.list}
-      data={currentList}
+      data={displayList}
       maxToRenderPerBatch={4}
       numColumns={rowInfo.current.rowNum}
       horizontal={false}
