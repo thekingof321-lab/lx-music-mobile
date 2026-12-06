@@ -1,5 +1,5 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { FlatList, ScrollView, TouchableOpacity, View, Dimensions } from 'react-native'
+import { Animated, FlatList, TouchableOpacity, View, Dimensions } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -300,7 +300,10 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     const idx = list.findIndex(m => m.id == currentMusicId)
     if (idx < 0) return
     try {
-      flatRef.current?.scrollToIndex({ index: idx, viewPosition: 0, animated: true })
+      // 第50轮：scrollToIndex(animated) 在 Android 大列表上会滚过头（定位第 19 首
+      // 却显示到第 22 首）。行高固定 56（getItemLayout 与实际一致），改用绝对
+      // offset 滚动：定位后目标歌正好对齐标题行下的第一行，不会越过顶部。
+      flatRef.current?.scrollToOffset({ offset: idx * ROW_H, animated: true })
     } catch {}
   }
 
@@ -398,8 +401,18 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   // memo SongRow + getItemLayout 缓解）。
   const tabRef = useRef<TabId>(tab)
   tabRef.current = tab
-  const pagerRef = useRef<ScrollView>(null)
+  const pagerRef = useRef<any>(null)
+  // 第50轮：标签下划线跟随内容滑动实时移动（scrollX 驱动），滑动中标签文字
+  // 颜色在页号越过一半时瞬间切换——修复「内容切完了标签才慢半拍切换」
+  const scrollX = useRef(new Animated.Value(0)).current
+  const programmaticScrollRef = useRef(false)
+  const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [pagerW, setPagerW] = useState(() => Math.max(200, Dimensions.get('window').width - 32))
+  // tabW = pagerW/3，下划线宽 28：translateX = scrollX/3 + (pagerW/6 - 14)
+  const underlineX = useMemo(
+    () => Animated.add(Animated.multiply(scrollX, 1 / 3), new Animated.Value((pagerW / 6) - 14)),
+    [pagerW, scrollX],
+  )
   const visitedRef = useRef<Set<TabId>>(new Set(['playing']))
   const [visitedTick, setVisitedTick] = useState(0)
   const markVisited = (id: TabId) => {
@@ -417,8 +430,22 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     markVisited(id)
     if (!fromScroll) {
       const idx = TABS.findIndex(t => t.id == id)
-      if (idx >= 0) pagerRef.current?.scrollTo({ x: idx * pagerW, animated: true })
+      if (idx >= 0) {
+        // 点标签的程序化滚动：期间跳过 onScroll 的页号自动切换（避免途经页闪跳），
+        // 下划线由 scrollX 驱动照常跟手动画
+        programmaticScrollRef.current = true
+        if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current)
+        programmaticTimerRef.current = setTimeout(() => { programmaticScrollRef.current = false }, 500)
+        pagerRef.current?.scrollTo({ x: idx * pagerW, animated: true })
+      }
     }
+  }
+
+  const handlePagerScroll = (e: { nativeEvent: { contentOffset: { x: number } } }) => {
+    if (programmaticScrollRef.current || pagerW <= 0) return
+    const idx = Math.max(0, Math.min(TABS.length - 1, Math.round(e.nativeEvent.contentOffset.x / pagerW)))
+    const next = TABS[idx]
+    if (next && next.id != tabRef.current) switchTab(next.id, true)
   }
 
   const handlePagerScrollEnd = (e: { nativeEvent: { contentOffset: { x: number } } }) => {
@@ -537,20 +564,20 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     ? (
       <Popup ref={popupRef} title="播放列表" position="bottom" onPullClose={() => popupRef.current?.setVisible(false)}>
         <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
-          {/* 页签：与下方内容由同一个 tab state 驱动（第47轮去 PagerView，切换永远同步） */}
+          {/* 页签：下划线由 pager 的 scrollX 驱动跟手移动（第50轮） */}
           <View style={styles.tabs}>
-            {TABS.map((t, i) => (
+            {TABS.map((t) => (
               <TouchableOpacity key={t.id} activeOpacity={0.7} style={styles.tabItem}
                 onPress={() => switchTab(t.id)}>
                 <Text size={14} color={tab == t.id ? theme['c-primary'] : theme['c-font-label']} style={tab == t.id ? styles.tabTextActive : null}>{t.label}</Text>
-                <View style={{ ...styles.tabUnderline, backgroundColor: tab == t.id ? theme['c-primary'] : 'transparent' }} />
               </TouchableOpacity>
             ))}
+            <Animated.View style={{ ...styles.tabUnderlineActive, backgroundColor: theme['c-primary'], transform: [{ translateX: underlineX }] }} />
           </View>
 
           {/* 内容区：横向分页 ScrollView（第49轮）——左右滑动跟手、松手吸附动画；
-              标签点击切换同样带动画（scrollTo animated） */}
-          <ScrollView
+              下划线实时跟手，标签文字在页号越过一半时瞬间切换（第50轮） */}
+          <Animated.ScrollView
             ref={pagerRef}
             horizontal
             pagingEnabled
@@ -560,11 +587,15 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
               const w = e.nativeEvent.layout.width
               if (w > 0 && Math.abs(w - pagerW) > 1) setPagerW(w)
             }}
+            onScroll={Animated.event(
+              [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+              { useNativeDriver: true, listener: handlePagerScroll },
+            )}
+            scrollEventThrottle={16}
             onMomentumScrollEnd={handlePagerScrollEnd}
-            onScrollEndDrag={handlePagerScrollEnd}
           >
             {TABS.map(t => renderPage(t.id))}
-          </ScrollView>
+          </Animated.ScrollView>
 
           {/* 底部：多选操作条 / 上一首+收起面板+下一首 */}
           {multi
@@ -642,11 +673,13 @@ const styles = createStyle({
     fontWeight: '600',
     fontSize: 15,
   },
-  tabUnderline: {
+  tabUnderlineActive: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
     width: 28,
     height: 3,
     borderRadius: 2,
-    marginTop: 6,
   },
   pager: {
     flex: 1,
