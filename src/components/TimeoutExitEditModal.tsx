@@ -1,23 +1,25 @@
-import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
-import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { ScrollView, View, TouchableOpacity, Dimensions } from 'react-native'
+import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
-import { View } from 'react-native'
-import Input, { type InputType } from '@/components/common/Input'
-import { createStyle, toast } from '@/utils/tools'
+import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
+import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
-import { cancelTimeoutExit, getTimeoutExitTime, onTimeUpdate, startTimeoutExit, stopTimeoutExit, useTimeoutExitTimeInfo } from '@/core/player/timeoutExit'
-import { useI18n } from '@/lang'
-import CheckBox from './common/CheckBox'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
+import { createStyle, toast } from '@/utils/tools'
+import {
+  cancelTimeoutExit, getTimeoutExitTime, onTimeUpdate,
+  startTimeoutExit, stopTimeoutExit, useTimeoutExitTimeInfo,
+} from '@/core/player/timeoutExit'
+import { useI18n } from '@/lang'
 
-const MAX_MIN = 1440
-const rxp = /([1-9]\d*)/
+// Popup 的 bottom 容器 maxHeight 为 78%，还要留出标题栏高度，故面板取 70% 屏高
+const PANEL_HEIGHT = Math.round(Dimensions.get('window').height * 0.70)
+const ITEM_H = 44
+
 const formatTime = (time: number) => {
-  // let d = parseInt(time / 86400)
-  // d = d ? d.toString() + ':' : ''
-  // time = time % 86400
   let h = Math.trunc(time / 3600)
   let hStr = h ? h.toString() + ':' : ''
   time = time % 3600
@@ -25,72 +27,52 @@ const formatTime = (time: number) => {
   const s = Math.trunc(time % 60).toString().padStart(2, '0')
   return `${hStr}${m}:${s}`
 }
-const Status = () => {
+
+const PRESETS = [
+  { label: '不开启', minutes: 0 },
+  { label: '10 分钟', minutes: 10 },
+  { label: '20 分钟', minutes: 20 },
+  { label: '30 分钟', minutes: 30 },
+  { label: '1 小时', minutes: 60 },
+  { label: '自定义', minutes: -1 },
+] as const
+
+/** 数字滚轮：ScrollView + snap，中间高亮框（对齐酷狗自定义时间样式） */
+const Wheel = ({ data, value, onChange, unit }: {
+  data: number[], value: number, onChange: (v: number) => void, unit: string
+}) => {
   const theme = useTheme()
-  const t = useI18n()
-  const exitTimeInfo = useTimeoutExitTimeInfo()
+  const ref = useRef<ScrollView>(null)
+  useEffect(() => {
+    const idx = Math.max(0, data.indexOf(value))
+    const timer = setTimeout(() => ref.current?.scrollTo({ y: idx * ITEM_H, animated: false }), 30)
+    return () => clearTimeout(timer)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   return (
-    <View style={styles.tip}>
-      {
-      exitTimeInfo.time < 0
-        ? (
-            <Text>{t('timeout_exit_tip_off')}</Text>
-          )
-        : (
-            <Text>{t('timeout_exit_tip_on', { time: formatTime(exitTimeInfo.time) })}</Text>
-          )
-      }
-      {exitTimeInfo.isPlayedStop ? <Text color={theme['c-font-label']} size={13}>{t('timeout_exit_btn_wait_tip')}</Text> : null}
-    </View>
-  )
-}
-
-
-interface TimeInputType {
-  setText: (text: string) => void
-  getText: () => string
-  focus: () => void
-}
-const TimeInput = forwardRef<TimeInputType, {}>((props, ref) => {
-  const theme = useTheme()
-  const [text, setText] = useState('')
-  const inputRef = useRef<InputType>(null)
-  const t = useI18n()
-
-  useImperativeHandle(ref, () => ({
-    getText() {
-      return text.trim()
-    },
-    setText(text) {
-      setText(text)
-    },
-    focus() {
-      inputRef.current?.focus()
-    },
-  }))
-
-  return (
-    <Input
-      ref={inputRef}
-      placeholder={t('timeout_exit_input_tip')}
-      value={text}
-      onChangeText={setText}
-      style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
-    />
-  )
-})
-
-
-const Setting = () => {
-  const t = useI18n()
-  const timeoutExitPlayed = useSettingValue('player.timeoutExitPlayed')
-  const onCheckChange = (check: boolean) => {
-    updateSetting({ 'player.timeoutExitPlayed': check })
-  }
-
-  return (
-    <View style={styles.checkbox}>
-      <CheckBox check={timeoutExitPlayed} label={t('timeout_exit_label_isPlayed')} onChange={onCheckChange} />
+    <View style={styles.wheel}>
+      <ScrollView
+        ref={ref}
+        showsVerticalScrollIndicator={false}
+        snapToInterval={ITEM_H}
+        decelerationRate="fast"
+        contentContainerStyle={{ paddingVertical: ITEM_H * 2 }}
+        onMomentumScrollEnd={e => {
+          const idx = Math.round(e.nativeEvent.contentOffset.y / ITEM_H)
+          const v = data[Math.max(0, Math.min(data.length - 1, idx))]
+          if (v != null) onChange(v)
+        }}
+      >
+        {data.map(v => (
+          <View key={v} style={styles.wheelItem}>
+            <Text size={v == value ? 20 : 15} color={v == value ? theme['c-primary'] : theme['c-font-label']}>
+              {`${v < 10 ? '0' : ''}${v}`}
+            </Text>
+          </View>
+        ))}
+      </ScrollView>
+      <View pointerEvents="none" style={{ ...styles.wheelHighlight, borderColor: theme['c-primary-alpha-500'] }} />
+      <Text size={11} color={theme['c-font-label']} style={styles.wheelUnit}>{unit}</Text>
     </View>
   )
 }
@@ -109,30 +91,17 @@ export const useTimeInfo = () => {
     const remove = onTimeUpdate((time, isPlayedStop) => {
       if (time < 0) {
         if (active) {
-          setExitTimeInfo({
-            cancelText: isPlayedStop ? t('timeout_exit_btn_wait_cancel') : '',
-            confirmText: '',
-            isPlayedStop,
-            active: false,
-          })
+          setExitTimeInfo({ cancelText: isPlayedStop ? t('timeout_exit_btn_wait_cancel') : '', confirmText: '', isPlayedStop, active: false })
           active = false
         }
       } else {
         if (active !== true) {
-          setExitTimeInfo({
-            cancelText: t('timeout_exit_btn_cancel'),
-            confirmText: t('timeout_exit_btn_update'),
-            isPlayedStop,
-            active: true,
-          })
+          setExitTimeInfo({ cancelText: t('timeout_exit_btn_cancel'), confirmText: t('timeout_exit_btn_update'), isPlayedStop, active: true })
           active = true
         }
       }
     })
-
-    return () => {
-      remove()
-    }
+    return () => { remove() }
   }, [t])
 
   return exitTimeInfo
@@ -141,118 +110,258 @@ export const useTimeInfo = () => {
 export interface TimeoutExitEditModalType {
   show: () => void
 }
+
 interface TimeoutExitEditModalProps {
   timeInfo: ReturnType<typeof useTimeInfo>
 }
 
 export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(({ timeInfo }, ref) => {
-  const alertRef = useRef<ConfirmAlertType>(null)
-  const timeInputRef = useRef<TimeInputType>(null)
-  const [visible, setVisible] = useState(false)
+  const theme = useTheme()
   const t = useI18n()
+  const popupRef = useRef<PopupType>(null)
+  const [visible, setVisible] = useState(false)
+  const [mode, setMode] = useState<'presets' | 'custom'>('presets')
+  const [selected, setSelected] = useState(0)
+  const [hour, setHour] = useState(0)
+  const [minute, setMinute] = useState(1)
 
-  const handleShow = () => {
-    alertRef.current?.setVisible(true)
-    requestAnimationFrame(() => {
-      if (settingState.setting['player.timeoutExit']) timeInputRef.current?.setText(settingState.setting['player.timeoutExit'])
-      //   setTimeout(() => {
-      //     timeInputRef.current?.focus()
-      //   }, 300)
-    })
-  }
+  const closeApp = useSettingValue('player.timeoutExitCloseApp')
+  const playedStop = useSettingValue('player.timeoutExitPlayed')
+  const exitTimeInfo = useTimeoutExitTimeInfo()
+
   useImperativeHandle(ref, () => ({
     show() {
-      if (visible) handleShow()
+      setMode('presets')
+      const saved = Number(settingState.setting['player.timeoutExit'])
+      const idx = PRESETS.findIndex(p => p.minutes == saved)
+      setSelected(idx >= 0 ? idx : 0)
+      if (visible) popupRef.current?.setVisible(true)
       else {
         setVisible(true)
-        requestAnimationFrame(() => {
-          handleShow()
-        })
+        requestAnimationFrame(() => popupRef.current?.setVisible(true))
       }
     },
   }))
 
-  const handleCancel = () => {
-    if (timeInfo.isPlayedStop) {
-      cancelTimeoutExit()
+  const handleClose = () => popupRef.current?.setVisible(false)
+
+  const applyTimer = (minutes: number) => {
+    if (minutes <= 0) {
+      if (timeInfo.isPlayedStop) cancelTimeoutExit()
+      else if (timeInfo.active) { stopTimeoutExit(); toast(t('timeout_exit_tip_cancel')) }
+      updateSetting({ 'player.timeoutExit': '' })
+      handleClose()
       return
     }
-    if (!timeInfo.active) return
-    stopTimeoutExit()
-    toast(t('timeout_exit_tip_cancel'))
-  }
-  const handleConfirm = () => {
-    let timeStr = timeInputRef.current?.getText() ?? ''
-    if (rxp.test(timeStr)) {
-      // if (timeStr != RegExp.$1) toast(t('input_error'))
-      timeStr = RegExp.$1
-      if (parseInt(timeStr) > MAX_MIN) {
-        toast(t('timeout_exit_tip_max', { num: MAX_MIN }))
-        // timeStr = timeStr.substring(0, timeStr.length - 1)
-        return
-      }
-    } else {
-      if (timeStr.length) toast(t('input_error'))
-      timeStr = ''
-    }
-    if (!timeStr) return
-    const time = parseInt(timeStr)
     cancelTimeoutExit()
-    startTimeoutExit(time * 60)
+    startTimeoutExit(minutes * 60)
     toast(t('timeout_exit_tip_on', { time: formatTime(getTimeoutExitTime()) }))
-    updateSetting({ 'player.timeoutExit': String(time) })
-    alertRef.current?.setVisible(false)
+    updateSetting({ 'player.timeoutExit': String(minutes) })
+    handleClose()
   }
 
-  return (
-    visible
-      ? <ConfirmAlert
-          ref={alertRef}
-          cancelText={timeInfo.cancelText}
-          confirmText={timeInfo.confirmText}
-          onCancel={handleCancel}
-          onConfirm={handleConfirm}
-        >
-          <View style={styles.alertContent}>
-            <Status />
-            <View style={styles.inputContent}>
-              <TimeInput ref={timeInputRef} />
-              <Text style={styles.inputLabel}>{t('timeout_exit_min')}</Text>
-            </View>
-            <Setting />
+  const handlePreset = (index: number, minutes: number) => {
+    setSelected(index)
+    if (minutes < 0) { setMode('custom'); return }
+    applyTimer(minutes)
+  }
+
+  return visible
+    ? (
+      <Popup ref={popupRef} title={t('timeout_exit_title')} position="bottom">
+        <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
+          {/* 状态条 */}
+          <View style={styles.statusRow}>
+            <View style={{ ...styles.statusDot, backgroundColor: exitTimeInfo.time >= 0 ? theme['c-primary'] : theme['c-600'] }} />
+            <Text size={12} color={theme['c-font-label']}>
+              {exitTimeInfo.time >= 0
+                ? `${formatTime(exitTimeInfo.time)} 后停止播放`
+                : '定时关闭功能未开启'}
+            </Text>
           </View>
-        </ConfirmAlert>
-      : null
-  )
+
+          {/* 内容区：档位 / 自定义滚轮 */}
+          <View style={styles.content}>
+            {mode == 'presets'
+              ? (
+                <ScrollView style={styles.presetList} showsVerticalScrollIndicator={false}>
+                  {PRESETS.map((p, i) => (
+                    <TouchableOpacity
+                      key={p.label}
+                      activeOpacity={0.7}
+                      style={{
+                        ...styles.presetItem,
+                        backgroundColor: selected == i ? theme['c-primary-alpha-900'] : 'transparent',
+                        borderBottomColor: theme['c-border-background'],
+                      }}
+                      onPress={() => handlePreset(i, p.minutes)}
+                    >
+                      <Text size={15} color={selected == i ? theme['c-primary'] : theme['c-font']} style={selected == i ? styles.presetTextActive : null}>{p.label}</Text>
+                      {selected == i ? <Icon name="chevron-right" size={14} color={theme['c-primary']} /> : null}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )
+              : (
+                <View style={styles.customBlock}>
+                  <Text size={13} color={theme['c-font']} style={styles.customTitle}>自定义时间</Text>
+                  <View style={styles.wheelRow}>
+                    <Wheel data={HOURS} value={hour} onChange={setHour} unit="小时" />
+                    <Wheel data={MINUTES} value={minute} onChange={setMinute} unit="分钟" />
+                  </View>
+                  <View style={styles.customActions}>
+                    <TouchableOpacity activeOpacity={0.7} style={{ ...styles.ghostBtn, borderColor: theme['c-500'] }} onPress={() => setMode('presets')}>
+                      <Text size={14} color={theme['c-font']}>返回</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity activeOpacity={0.7} style={{ ...styles.primaryBtn, backgroundColor: theme['c-primary'] }} onPress={() => applyTimer(hour * 60 + minute)}>
+                      <Text size={14} color="#FFFFFF" style={styles.primaryBtnText}>确定</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+          </View>
+
+          {/* 开关区 */}
+          <View style={styles.switchBlock}>
+            <CheckBoxItem check={closeApp} label="定时结束后关闭软件" onChange={(v: boolean) => updateSetting({ 'player.timeoutExitCloseApp': v })} />
+            <CheckBoxItem check={playedStop} label="播完整首歌再停止" onChange={(v: boolean) => updateSetting({ 'player.timeoutExitPlayed': v })} />
+          </View>
+
+          {/* 底部操作 */}
+          {exitTimeInfo.time >= 0
+            ? (
+              <TouchableOpacity activeOpacity={0.7} style={{ ...styles.cancelBtn, borderColor: theme['c-primary'] }} onPress={() => applyTimer(0)}>
+                <Text size={15} color={theme['c-primary']} style={styles.cancelBtnText}>取消定时</Text>
+              </TouchableOpacity>
+            )
+            : null}
+        </View>
+      </Popup>
+      )
+    : null
 })
+
+const HOURS = Array.from({ length: 24 }, (_, i) => i)
+const MINUTES = Array.from({ length: 60 }, (_, i) => i)
 
 const styles = createStyle({
-  alertContent: {
-    flexShrink: 1,
-    flexDirection: 'column',
+  panel: {
+    height: PANEL_HEIGHT,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+    paddingBottom: 18,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
   },
-  tip: {
-    marginBottom: 8,
-  },
-  checkbox: {
-    marginTop: 5,
-  },
-  inputContent: {
-    marginTop: 8,
-    flex: 1,
+  statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingVertical: 8,
+    marginBottom: 6,
   },
-  input: {
-    flexGrow: 1,
-    flexShrink: 1,
-    // borderRadius: 4,
-    // paddingTop: 2,
-    // paddingBottom: 2,
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 8,
   },
-  inputLabel: {
-    marginLeft: 8,
+  content: {
+    flex: 1,
+    minHeight: 0,
+  },
+  presetList: {
+    flex: 1,
+  },
+  presetItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 52,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderRadius: 10,
+    marginBottom: 4,
+  },
+  presetTextActive: {
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  customBlock: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  customTitle: {
+    textAlign: 'center',
+    fontWeight: '600',
+    marginBottom: 12,
+  },
+  wheelRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 28,
+  },
+  wheel: {
+    width: 96,
+    height: ITEM_H * 5,
+  },
+  wheelItem: {
+    height: ITEM_H,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  wheelHighlight: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: ITEM_H * 2,
+    height: ITEM_H,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+  },
+  wheelUnit: {
+    position: 'absolute',
+    right: -6,
+    top: ITEM_H * 2 + 14,
+  },
+  customActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 18,
+    paddingHorizontal: 16,
+  },
+  ghostBtn: {
+    flex: 1,
+    height: 44,
+    borderWidth: 1,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryBtnText: {
+    fontWeight: '600',
+  },
+  switchBlock: {
+    paddingTop: 10,
+    marginTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(128,128,128,0.2)',
+  },
+  cancelBtn: {
+    height: 44,
+    borderWidth: 1,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  cancelBtnText: {
+    fontWeight: '600',
   },
 })
-
-
