@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
-import Popup, { type PopupType } from '@/components/common/Popup'
+import Popup, { type PopupType, usePopupScroll } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import Slider from '@/components/common/Slider'
 import ButtonPrimary from '@/components/common/ButtonPrimary'
@@ -11,7 +11,7 @@ import { createStyle } from '@/utils/tools'
 import {
   EQ_PRESET_NAMES,
   EQ_PRESET_LABELS,
-  REVERB_NAMES,
+  REVERB_PRESETS,
   getPresetLevels,
   getSoundEffectBands,
   updateSoundEffect,
@@ -64,15 +64,23 @@ const SmallBtn = ({ label, onPress }: { label: string, onPress: () => void }) =>
   )
 }
 
+/** 强度滑条：拖动中只更新本地显示，松手才提交生效。
+ *  拖动过程中高频 apply 原生效果会产生沙沙摩擦音（zipper noise），且受控值异步回写会让滑条回跳。 */
 const EffectSlider = ({ label, value, min = 0, max = 100, display, onChange }: {
   label: string, value: number, min?: number, max?: number, display?: string, onChange: (v: number) => void
 }) => {
   const theme = useTheme()
+  const [inner, setInner] = useState(value)
+  useEffect(() => { setInner(value) }, [value])
   return (
     <View style={styles.sliderRow}>
       <Text size={13} color={theme['c-font']} style={styles.sliderLabel}>{label}</Text>
       <View style={styles.sliderBox}>
-        <Slider minimumValue={min} maximumValue={max} step={1} value={value} onValueChange={onChange} onSlidingComplete={onChange} />
+        <Slider
+          minimumValue={min} maximumValue={max} step={1} value={inner}
+          onValueChange={(v: number) => setInner(v)}
+          onSlidingComplete={(v: number) => { setInner(v); onChange(v) }}
+        />
       </View>
       <Text size={12} color={theme['c-font-label']} style={styles.sliderValue}>{display ?? `${value}%`}</Text>
     </View>
@@ -83,11 +91,11 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
   const [visible, setVisible] = useState(false)
   const popupRef = useRef<PopupType>(null)
   const theme = useTheme()
+  const sc = usePopupScroll()
   const enabled = useSettingValue('player.soundEffect.enabled')
   const preset = useSettingValue('player.soundEffect.preset')
   const reverb = useSettingValue('player.soundEffect.reverb')
   const reverbWet = useSettingValue('player.soundEffect.reverbWet')
-  const bass = useSettingValue('player.soundEffect.bass')
   const virtual = useSettingValue('player.soundEffect.virtual')
   const virtualSpeed = useSettingValue('player.soundEffect.virtualSpeed')
   const loudness = useSettingValue('player.soundEffect.loudness')
@@ -95,6 +103,8 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
   const eqLevelsRaw = useSettingValue('player.soundEffect.eqLevels')
   const [bands, setBands] = useState<EffectBand[]>([])
   const [levels, setLevels] = useState<number[]>([])
+  const levelsRef = useRef<number[]>([])
+  levelsRef.current = levels
   const bandsRef = useRef<EffectBand[]>([])
 
   useImperativeHandle(ref, () => ({
@@ -135,8 +145,14 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
     setLevels(custom.length ? custom : getPresetLevels(bandsRef.current.length, preset))
   }, [visible, preset, eqLevelsRaw])
 
-  const setLevel = (index: number, value: number) => {
-    const next = [...levels]
+  /** 拖动中：只更新本地拖条（无噪声）；松手 onSlidingComplete 后 commitLevel 才提交生效 */
+  const setLevelLocal = (index: number, value: number) => {
+    const next = [...levelsRef.current]
+    next[index] = value
+    setLevels(next)
+  }
+  const commitLevel = (index: number, value: number) => {
+    const next = [...levelsRef.current]
     next[index] = value
     setLevels(next)
     void updateSoundEffect({ eqLevels: next })
@@ -154,8 +170,8 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
   const handleResetAll = () => {
     setLevels(getPresetLevels(bandsRef.current.length, 'flat'))
     void updateSoundEffect({
-      preset: 'flat', reverb: 0, reverbWet: 90, bass: 0, virtual: 0,
-      virtualSpeed: 0, loudness: 0, pitch: 100, eqLevels: [],
+      preset: 'flat', reverb: 0, reverbWet: 0, bass: 0, virtual: 0,
+      virtualSpeed: 0, loudness: 100, pitch: 100, eqLevels: [],
     })
   }
 
@@ -170,8 +186,8 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
 
   return visible
     ? (
-      <Popup ref={popupRef} title="音效设置">
-        <ScrollView>
+      <Popup ref={popupRef} title="音效设置" onPullClose={() => popupRef.current?.setVisible(false)}>
+        <ScrollView scrollEnabled={sc.enabled} onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll} showsVerticalScrollIndicator={false}>
           <View onStartShouldSetResponder={() => true}>
             <View style={styles.enableRow}>
               <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效（均衡器 / 混响 / 音调 / 环绕）" />
@@ -201,8 +217,8 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
                             maximumValue={band.max / 100}
                             step={0.5}
                             value={levels[i] ?? 0}
-                            onValueChange={(v: number) => setLevel(i, v)}
-                            onSlidingComplete={(v: number) => setLevel(i, v)}
+                            onValueChange={(v: number) => setLevelLocal(i, v)}
+                            onSlidingComplete={(v: number) => commitLevel(i, v)}
                           />
                         </View>
                         <Text size={12} color={theme['c-font-label']} style={styles.sliderValue}>{`${(levels[i] ?? 0) > 0 ? '+' : ''}${(levels[i] ?? 0).toFixed(1)}dB`}</Text>
@@ -215,11 +231,15 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
 
             <Section title="环境混响音效">
               <View style={styles.chips}>
-                {REVERB_NAMES.map((name, i) => (
-                  <Chip key={name} label={name} active={reverb === i} onPress={() => { void updateSoundEffect({ reverb: i }) }} />
+                {REVERB_PRESETS.map((p, i) => (
+                  <Chip key={p.label} label={p.label} active={reverb === i}
+                    onPress={() => {
+                      // 选环境：环境音效增益/原始音频增益滑条按预设自动同步（对齐桌面版）
+                      void updateSoundEffect({ reverb: i, reverbWet: p.wet, loudness: p.loud })
+                    }} />
                 ))}
               </View>
-              <EffectSlider label="原始音频增益" value={loudness} display={`${100 + loudness}%`}
+              <EffectSlider label="原始音频增益" value={loudness} min={50} display={`${loudness}%`}
                 onChange={v => { void updateSoundEffect({ loudness: v }) }} />
               <EffectSlider label="环境音效增益" value={reverbWet}
                 onChange={v => { void updateSoundEffect({ reverbWet: v }) }} />
@@ -239,10 +259,7 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
                 onChange={v => { void updateSoundEffect({ virtualSpeed: v }) }} />
               <EffectSlider label="声音距离" value={virtual}
                 onChange={v => { void updateSoundEffect({ virtual: v }) }} />
-            </Section>
-
-            <Section title="增强效果">
-              <EffectSlider label="低音增强" value={bass} onChange={v => { void updateSoundEffect({ bass: v }) }} />
+              <Text size={11} color={theme['c-font-label']} style={styles.hint}>系统不支持左右声道摆动，此处为环绕强度缓变模拟</Text>
             </Section>
 
             <View style={styles.footer}>
