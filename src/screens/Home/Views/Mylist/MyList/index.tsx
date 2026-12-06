@@ -4,6 +4,7 @@ import ListMenu, { type ListMenuType } from './ListMenu'
 import ListNameEdit, { type ListNameEditType } from './ListNameEdit'
 import List from './List'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
+import MyListSearch from './MyListSearch'
 import { handleRemove, handleSync } from './listAction'
 import ListMusicSort, { type ListMusicSortType } from './ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
@@ -11,6 +12,8 @@ import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
 
 export default () => {
   const [visible, setVisible] = useState(false)
+  // 全局搜索（第49轮）：有搜索词时用搜索结果替换列表抽屉内容
+  const [searchText, setSearchText] = useState('')
   const listMenuRef = useRef<ListMenuType>(null)
   const listNameEditRef = useRef<ListNameEditType>(null)
   const listMusicSortRef = useRef<ListMusicSortType>(null)
@@ -37,7 +40,11 @@ export default () => {
   return (
     visible
       ? <>
-          <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />
+          {/* 全局搜索框（第49轮）：搜索所有列表中的歌曲；输入后抽屉内容切换为搜索结果 */}
+          <MyListSearch onQueryChange={setSearchText} />
+          {searchText
+            ? null
+            : <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />}
           <ListNameEdit ref={listNameEditRef} />
           <ListMusicSort ref={listMusicSortRef} />
           <DuplicateMusic ref={duplicateMusicRef} />
