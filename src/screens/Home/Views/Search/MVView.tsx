@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Image, Modal as RNModal, ScrollView, TouchableOpacity, View, Dimensions } from 'react-native'
+import { Image, ScrollView, StyleSheet, TouchableOpacity, View, Dimensions } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -16,15 +16,26 @@ export interface MVViewType {
   stop: () => void
 }
 
+/** 模块级缓存（第48轮）：切换搜索类型/页面时 MVView 会被卸载，
+ *  此前结果直接丢失必须重新搜索。现在缓存关键词+结果+播放状态，
+ *  重新挂载时恢复——与其它搜索类型（歌单/歌手等）行为一致。 */
+const resultCache: {
+  keyword: string
+  list: MVItem[]
+  playing: { item: MVItem, url: string } | null
+} = { keyword: '', list: [], playing: null }
+
 const WIN_W = Dimensions.get('window').width
+const FS_VIDEO_W = WIN_W
+const FS_VIDEO_H = Math.round(WIN_W * 9 / 16)
 
 export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) => {
   const theme = useTheme()
-  const [searchText, setSearchText] = useState('')
+  const [searchText, setSearchText] = useState(resultCache.keyword)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [list, setList] = useState<MVItem[]>([])
-  const [playing, setPlaying] = useState<{ item: MVItem, url: string } | null>(null)
+  const [list, setList] = useState<MVItem[]>(resultCache.list)
+  const [playing, setPlaying] = useState<{ item: MVItem, url: string } | null>(resultCache.playing)
   const [resolving, setResolving] = useState(false)
   // 播放控制
   const [paused, setPaused] = useState(false)
@@ -33,18 +44,25 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
   const [fullscreen, setFullscreen] = useState(false)
   const slidingRef = useRef(false)
   const searchSeqRef = useRef(0)
+  // 事件回调里读取最新状态的 ref（歌曲开始播放 → 自动暂停 MV）
+  const playingRef = useRef(playing)
+  playingRef.current = playing
+  const pausedRef = useRef(paused)
+  pausedRef.current = paused
 
   const doSearch = useCallback(async(text: string) => {
     const keyword = text.trim()
     if (!keyword) return
     const seq = ++searchSeqRef.current
     setSearchText(keyword)
+    resultCache.keyword = keyword
     setLoading(true)
     setError('')
     try {
       const result = await searchMv(keyword)
       if (searchSeqRef.current != seq) return
       setList(result)
+      resultCache.list = result
       if (!result.length) setError('没有找到相关视频')
     } catch (err) {
       if (searchSeqRef.current != seq) return
@@ -55,12 +73,12 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
     }
   }, [])
 
-  /** 关闭 MV 播放器（第47轮语义：离开 MV 界面 = 关闭 MV）：
-   *  移除播放器 UI + 停止声音 + 恢复被暂停的歌曲。进度由原生单例保留，
-   *  再次点同一个 MV 时从上次进度继续。 */
+  /** 关闭 MV 播放器：移除播放器 UI + 停止声音 + 恢复被暂停的歌曲（缓存里的结果保留） */
   const closePlayer = useCallback(() => {
     setFullscreen(false)
     setPlaying(null)
+    playingRef.current = null
+    resultCache.playing = null
     setPaused(false)
     setSeekMs(-1)
     setProgress({ position: 0, duration: 0 })
@@ -72,12 +90,12 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
     setResolving(true)
     try {
       const url = await getMvPlayUrl(item.bvid)
-      // 歌曲互斥（第47轮：无条件暂停，修复歌曲与 MV 同时出声）
+      // 歌曲互斥：无条件暂停歌曲
       suspendMusicForMV()
-      setPlaying(prev => {
-        // 换 MV 时清 seek；同一 MV 保留进度由原生处理
-        return { item, url }
-      })
+      const next = { item, url }
+      setPlaying(next)
+      playingRef.current = next
+      resultCache.playing = next
       setPaused(false)
       setSeekMs(-1)
       setProgress({ position: 0, duration: 0 })
@@ -99,7 +117,7 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.initialKeyword])
 
-  // 切换首页 tab（搜索 → 刷歌等）= 离开 MV 界面 → 关闭 MV 并恢复歌曲（第47轮）
+  // 切换首页 tab（搜索 → 刷歌等）= 离开 MV 界面 → 关闭 MV 并恢复歌曲
   useEffect(() => {
     const handleNavIdUpdate = (id: string) => {
       if (id != 'nav_search') closePlayer()
@@ -110,18 +128,29 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
     }
   }, [closePlayer])
 
-  // 卸载兜底：组件被移除（如 MV 页返回）时停 MV 并恢复歌曲
+  // 歌曲开始播放 → MV 自动暂停（第48轮：点开歌曲播放/详情页时 MV 不与其同响）。
+  // 监听全局 play 事件；不自动恢复，用户手动点 MV 播放键继续。
+  useEffect(() => {
+    const pauseOnMusicPlay = () => {
+      if (playingRef.current && !pausedRef.current) setPaused(true)
+    }
+    global.app_event.on('play', pauseOnMusicPlay)
+    return () => {
+      global.app_event.off('play', pauseOnMusicPlay)
+    }
+  }, [])
+
+  // 卸载（切搜索类型等）：保留缓存（结果+播放状态），不清歌、不恢复歌曲——
+  // 原生层在最后一个视图移除时自动暂停 MV，重新挂载后从进度继续
   useEffect(() => () => {
     searchSeqRef.current++
-    resumeMusicAfterMV()
   }, [])
 
   const handleTogglePlay = useCallback(() => {
     setPaused(p => !p)
   }, [])
 
-  // 拖动完成：Slider 值域即毫秒（value=position(ms)、maximumValue=duration(ms)）。
-  // 第46轮这里误乘了 1000（ms→成了 1000 倍），seek 超出时长被强制拉到结尾——已修复
+  // 拖动完成：Slider 值域即毫秒
   const handleSlidingComplete = useCallback((value: number) => {
     slidingRef.current = false
     const ms = Math.round(value)
@@ -135,19 +164,21 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
     setProgress(p => (duration > 0 || p.duration == 0) ? { position, duration: duration || p.duration } : p)
   }, [])
 
-  /** 播放器 + 控制条。fullscreen=true 时控制条覆盖在视频内部（全屏模式）。 */
+  /** 播放器：单实例 MVPlayerView（普通/全屏只换容器样式，Surface 不重建——
+   *  修复全屏后画面被截取、控制条丢失的问题：旧方案全屏时在 RNModal 里挂第二个
+   *  原生播放视图，Surface 重建/双视图竞争导致显示错位）。 */
   const renderPlayer = (isFullscreen: boolean) => {
     if (!playing) return null
     return (
-      <View style={isFullscreen ? { ...styles.fsPlayerWrap, backgroundColor: '#000' } : styles.playerBox}>
+      <View style={isFullscreen ? { ...styles.fsOverlay } : styles.playerBox}>
         <MVPlayerView
           url={playing.url}
           paused={paused}
           seekMs={seekMs}
           onMVProgress={onProgress}
-          style={isFullscreen ? styles.fsPlayer : { ...styles.player, backgroundColor: '#000' }}
+          style={isFullscreen ? styles.fsVideo : { ...styles.player, backgroundColor: '#000' }}
         />
-        {/* 全屏模式：控制条覆盖在视频内部底部 */}
+        {/* 全屏：顶部控制行（退出全屏 + 暂停）覆盖在视频内 */}
         {isFullscreen
           ? (
             <View style={styles.fsControls}>
@@ -161,7 +192,7 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
             </View>
           )
           : null}
-        {/* 控制条（第47轮：暂停键放最右；全屏时浮在视频内） */}
+        {/* 控制条（暂停键最右；全屏时浮在视频内底部） */}
         <View style={isFullscreen
           ? { ...styles.controls, ...styles.controlsOverlay, backgroundColor: 'rgba(0,0,0,0.45)' }
           : { ...styles.controls, backgroundColor: theme['c-primary-background-active'] }}>
@@ -176,9 +207,9 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
           <Text size={10} color={isFullscreen ? '#DDDDDD' : theme['c-font-label']} style={styles.timeText}>{formatPlayTime(Math.round(progress.duration / 1000))}</Text>
           {/* 全屏切换按钮 */}
           <TouchableOpacity style={styles.playToggle} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { setFullscreen(v => !v) }}>
-            <Text size={11} color={isFullscreen ? '#FFFFFF' : theme['c-font']}>全屏</Text>
+            <Text size={11} color={isFullscreen ? '#FFFFFF' : theme['c-font']}>{isFullscreen ? '退出' : '全屏'}</Text>
           </TouchableOpacity>
-          {/* 暂停/播放键（第47轮：移到最右） */}
+          {/* 暂停/播放键（最右） */}
           <TouchableOpacity style={styles.playToggle} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={handleTogglePlay}>
             <Icon name={paused ? 'play' : 'pause'} size={18} color={isFullscreen ? '#FFFFFF' : theme['c-font']} />
           </TouchableOpacity>
@@ -188,26 +219,30 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
   }
 
   return (
-    <View style={styles.container}>
-      {/* 播放器区域（16:9） */}
-      {playing && !fullscreen
+    <View style={{ ...styles.container, position: 'relative' }}>
+      {/* 播放器区域：普通模式显示标题行+播放器；全屏切换只改容器样式（单视图不重建） */}
+      {playing
         ? (
-            <View>
-              <View style={{ ...styles.playingInfo, backgroundColor: theme['c-primary-background-active'] }}>
-                <View style={styles.playingTexts}>
-                  <Text size={12} numberOfLines={1} color={theme['c-font']}>{playing.item.title}</Text>
-                  <Text size={11} numberOfLines={1} color={theme['c-font-label']}>{`${playing.item.author} · ${playing.item.duration}`}</Text>
-                </View>
-                <TouchableOpacity style={styles.closeBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={closePlayer}>
-                  <Icon name="close" size={14} color={theme['c-font-label']} />
-                </TouchableOpacity>
-              </View>
-              {renderPlayer(false)}
-            </View>
+            <>
+              {!fullscreen
+                ? (
+                  <View style={{ ...styles.playingInfo, backgroundColor: theme['c-primary-background-active'] }}>
+                    <View style={styles.playingTexts}>
+                      <Text size={12} numberOfLines={1} color={theme['c-font']}>{playing.item.title}</Text>
+                      <Text size={11} numberOfLines={1} color={theme['c-font-label']}>{`${playing.item.author} · ${playing.item.duration}`}</Text>
+                    </View>
+                    <TouchableOpacity style={styles.closeBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={closePlayer}>
+                      <Icon name="close" size={14} color={theme['c-font-label']} />
+                    </TouchableOpacity>
+                  </View>
+                )
+                : null}
+              {renderPlayer(fullscreen)}
+            </>
           )
         : null}
       {/* 搜索结果列表 */}
-      <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.list} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 96 }}>
         {
           loading
             ? <Text size={13} color={theme['c-font-label']} style={styles.tip}>搜索中…</Text>
@@ -234,12 +269,15 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
         {resolving ? <Text size={12} color={theme['c-font-label']} style={styles.tip}>正在获取播放地址…</Text> : null}
       </ScrollView>
 
-      {/* 全屏播放覆盖层：系统级 Modal 覆盖整个屏幕（含底部播放条/导航） */}
-      <RNModal visible={!!playing && fullscreen} transparent statusBarTranslucent onRequestClose={() => { setFullscreen(false) }}>
-        <View style={styles.fsContainer}>
-          {renderPlayer(true)}
-        </View>
-      </RNModal>
+      {/* 底部返回按钮（第48轮）：关闭 MV 并恢复歌曲；列表加了底部留白，内容不会被按钮挡住 */}
+      {playing
+        ? (
+          <TouchableOpacity style={{ ...styles.backBar, backgroundColor: theme['c-primary-background-active'], borderColor: theme['c-border-background'] }} activeOpacity={0.7} onPress={closePlayer}>
+            <Icon name="chevron-left" size={15} color={theme['c-font']} />
+            <Text size={13} color={theme['c-font']}>返回</Text>
+          </TouchableOpacity>
+        )
+        : null}
     </View>
   )
 })
@@ -254,6 +292,18 @@ const styles = createStyle({
   player: {
     width: '100%',
     aspectRatio: 16 / 9,
+  },
+  // 全屏覆盖层：绝对定位铺满本容器（单视图，Surface 不重建）
+  fsOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fsVideo: {
+    width: FS_VIDEO_W,
+    height: FS_VIDEO_H,
+    backgroundColor: '#000000',
   },
   playingInfo: {
     flexDirection: 'row',
@@ -296,19 +346,6 @@ const styles = createStyle({
     minWidth: 34,
     textAlign: 'center',
   },
-  // 全屏覆盖层
-  fsContainer: {
-    flex: 1,
-    backgroundColor: '#000000',
-    justifyContent: 'center',
-  },
-  fsPlayerWrap: {
-    width: '100%',
-  },
-  fsPlayer: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-  },
   fsControls: {
     position: 'absolute',
     left: 0,
@@ -325,6 +362,20 @@ const styles = createStyle({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBar: {
+    position: 'absolute',
+    right: 14,
+    bottom: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    borderWidth: 1,
+    zIndex: 3,
+    elevation: 3,
   },
   list: {
     flex: 1,
