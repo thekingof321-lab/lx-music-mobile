@@ -1,5 +1,5 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { FlatList, PanResponder, TouchableOpacity, View, Dimensions } from 'react-native'
+import { FlatList, ScrollView, TouchableOpacity, View, Dimensions } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -271,13 +271,13 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   }
 
   const playingTabId = playingTabShowTemp ? LIST_IDS.PLAY_LATER : playingListId
-  const title = tab == 'playing'
-    ? (playingTabShowTemp ? '待播列表' : getListName(playingListId))
-    : tab == 'audition'
-      ? '已试听列表'
-      : subListId
-        ? getListName(subListId)
-        : ''
+
+  // ===== 每个页签的标题（滑动分页后三个页面可同时存在，标题按页独立计算） =====
+  const getTitleFor = (pageTab: TabId) => {
+    if (pageTab == 'playing') return playingTabShowTemp ? '待播列表' : getListName(playingListId)
+    if (pageTab == 'audition') return '已试听列表'
+    return subListId ? getListName(subListId) : ''
+  }
 
   const tabListId = tab == 'playing'
     ? playingTabId
@@ -389,41 +389,44 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
 
   // 行内回调：renderItem 内联（memo SongRow 靠 props 稳定减少重渲染）
 
-  const switchTab = (id: TabId) => {
+  // ===== 左右滑切换页签（第49轮：改回原生分页 ScrollView）=====
+  // 历史：v1.9.31 前 PagerView（卡顿+标签不同步）→ v1.9.31 条件渲染+水平
+  // PanResponder（同步但实测滑不动、无动画）。现在用原生横向 ScrollView+
+  // pagingEnabled：滑动跟手、松手自动吸附有动画，标签在滚动结束时由同一个
+  // state 驱动（不再失同步）；列表数据仍按页懒加载，未访问过的页不渲染，
+  // 避免一次挂三个大列表造成卡顿（第47轮卡顿的根因是整表重渲染，现已用
+  // memo SongRow + getItemLayout 缓解）。
+  const tabRef = useRef<TabId>(tab)
+  tabRef.current = tab
+  const pagerRef = useRef<ScrollView>(null)
+  const [pagerW, setPagerW] = useState(() => Math.max(200, Dimensions.get('window').width - 32))
+  const visitedRef = useRef<Set<TabId>>(new Set(['playing']))
+  const [visitedTick, setVisitedTick] = useState(0)
+  const markVisited = (id: TabId) => {
+    if (!visitedRef.current.has(id)) {
+      visitedRef.current.add(id)
+      setVisitedTick(v => v + 1)
+    }
+  }
+
+  const switchTab = (id: TabId, fromScroll = false) => {
     setTab(id)
     if (id != 'mylist') setSubListId(null)
     setReversed(false)
     exitMulti()
+    markVisited(id)
+    if (!fromScroll) {
+      const idx = TABS.findIndex(t => t.id == id)
+      if (idx >= 0) pagerRef.current?.scrollTo({ x: idx * pagerW, animated: true })
+    }
   }
 
-  // ===== 左右滑切换页签（第47轮：替代 PagerView）=====
-  // PagerView 的问题：列表内容切换完成是原生的，标签高亮走 JS state，
-  // 大列表渲染阻塞 JS 时标签与内容明显不同步，且列表空白区域手势被 FlatList 吞掉。
-  // 改为「条件渲染 + 水平 PanResponder」：标签与内容由同一个 state 驱动，永远同步；
-  // 水平手势（|dx| 明显大于 |dy|）才捕获，垂直滚动列表不受影响。
-  const tabIdx = TABS.findIndex(t => t.id == tab)
-  const switchTabByDelta = (delta: number) => {
-    const nextIdx = Math.max(0, Math.min(TABS.length - 1, tabIdx + delta))
-    const next = TABS[nextIdx]
-    if (next && next.id != tab) switchTab(next.id)
+  const handlePagerScrollEnd = (e: { nativeEvent: { contentOffset: { x: number } } }) => {
+    if (pagerW <= 0) return
+    const idx = Math.max(0, Math.min(TABS.length - 1, Math.round(e.nativeEvent.contentOffset.x / pagerW)))
+    const next = TABS[idx]
+    if (next && next.id != tabRef.current) switchTab(next.id, true)
   }
-  const swipeRef = useRef({ dx: 0, active: false })
-  const pagerPanResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) => {
-      // 水平意图明显才接管：纵向滚动（FlatList）、按钮点击都不受影响
-      if (Math.abs(g.dx) < 14 || Math.abs(g.dx) < Math.abs(g.dy) * 1.5) return false
-      swipeRef.current = { dx: 0, active: true }
-      return true
-    },
-    onPanResponderMove: (_, g) => {
-      swipeRef.current.dx = g.dx
-    },
-    onPanResponderRelease: (_, g) => {
-      swipeRef.current.active = false
-      if (g.dx < -50) switchTabByDelta(1)
-      else if (g.dx > 50) switchTabByDelta(-1)
-    },
-  })).current
 
   // 列表 FlatList 通用性能参数：行高固定 56 → getItemLayout 免测量（900+ 首进入秒开），
   // 窗口化收敛降低内存与渲染压力
@@ -436,14 +439,15 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     removeClippedSubviews: true,
   } as const
 
-  const renderSongList = (listId: string, flatRef: React.RefObject<FlatList<LX.Music.MusicInfo>>, isTemp: boolean) => {
+  const renderSongList = (pageTab: TabId, listId: string, flatRef: React.RefObject<FlatList<LX.Music.MusicInfo>>, isTemp: boolean) => {
     const rawList = isTemp ? tempSongs : getSongs(listId)
     // 正反序：倒序显示（不改动实际列表存储顺序，仅视图）
     const list = reversed ? [...rawList].reverse() : rawList
+    const pageTitle = getTitleFor(pageTab)
     return (
       <>
         <View style={styles.listTitleRow}>
-          <Text size={12} color={theme['c-font-label']} numberOfLines={1} style={styles.listTitle}>{`${title}${list.length ? ` · ${list.length} 首` : ''}`}</Text>
+          <Text size={12} color={theme['c-font-label']} numberOfLines={1} style={styles.listTitle}>{`${pageTitle}${list.length ? ` · ${list.length} 首` : ''}`}</Text>
           <TouchableOpacity activeOpacity={0.7} style={{ ...styles.multiBtn, borderWidth: 1.5, borderColor: multi ? theme['c-primary'] : theme['c-500'], borderRadius: 6 }} onPress={() => { if (multi) exitMulti(); else setMulti(true) }}>
             <Text size={13} color={multi ? theme['c-primary'] : theme['c-font-label']}>{multi ? '退出多选' : '多选'}</Text>
           </TouchableOpacity>
@@ -457,13 +461,13 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
           <FlatList
             ref={flatRef}
             data={list}
-            extraData={`${multi}_${selectedIds.size}_${rangeMode}_${reversed}`}
+            extraData={`${multi}_${selectedIds.size}_${rangeMode}_${reversed}_${visitedTick}`}
             {...flatListProps}
             renderItem={({ item, index }) => (
               <SongRow item={item} index={index}
                 // 第47轮：高亮/喇叭标志只看「是不是当前正在播放的歌」，
                 // 待播列表播放时同样有高亮+喇叭（修复待播在播无标志）
-                active={!multi && item.id == currentMusicId && tab == 'playing'}
+                active={!multi && item.id == currentMusicId && pageTab == 'playing'}
                 multi={multi} selected={multi && selectedIds.has(item.id)}
                 onPress={() => {
                   if (multi) {
@@ -479,7 +483,7 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
                 onLongPress={() => showMenu(item, reversed ? rawList.length - 1 - index : index, listId)} />
             )}
             ListEmptyComponent={
-              tab == 'playing' && playingTabShowTemp
+              pageTab == 'playing' && playingTabShowTemp
                 ? <Text size={13} color={theme['c-font-label']} style={styles.empty}>待播列表为空，可通过歌曲菜单或行尾按钮「稍后播放」添加</Text>
                 : (listId && songsMap.has(listId)
                     ? <Text size={13} color={theme['c-font-label']} style={styles.empty}>列表为空</Text>
@@ -488,6 +492,44 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
           />
         </View>
       </>
+    )
+  }
+
+  /** 「我的列表」总览页 */
+  const renderMyListOverview = () => (
+    <>
+      <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
+      <View style={styles.content}>
+        <FlatList
+          data={myLists}
+          keyExtractor={(item, i) => `${item.id}_${i}`}
+          getItemLayout={(_: unknown, i: number) => ({ length: ROW_H, offset: ROW_H * i, index: i })}
+          windowSize={9}
+          renderItem={({ item }) => (
+            <ListRow name={getListName(item.id)} count={getSongs(item.id).length}
+              onPress={() => { setSubListId(item.id); exitMulti(); setActiveList(item.id) }} />
+          )}
+          ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>暂无列表</Text>}
+        />
+      </View>
+    </>
+  )
+
+  /** 分页页签内容：未访问过的页懒加载（不渲染），避免一次挂三个大列表 */
+  const renderPage = (id: TabId) => {
+    const visited = visitedRef.current.has(id)
+    return (
+      <View key={id} style={{ width: pagerW }}>
+        {!visited
+          ? null
+          : id == 'playing'
+            ? renderSongList('playing', playingTabId, playingListRef, playingTabShowTemp)
+            : id == 'audition'
+              ? renderSongList('audition', LIST_IDS.DEFAULT, auditionListRef, false)
+              : (subListId
+                  ? renderSongList('mylist', subListId, subListRef, false)
+                  : renderMyListOverview())}
+      </View>
     )
   }
 
@@ -506,31 +548,23 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
             ))}
           </View>
 
-          {/* 内容区：条件渲染当前页签 + 水平手势切换（空白区域同样可滑） */}
-          <View style={styles.pager} {...pagerPanResponder.panHandlers}>
-            {tab == 'playing' && renderSongList(playingTabId, playingListRef, playingTabShowTemp)}
-            {tab == 'audition' && renderSongList(LIST_IDS.DEFAULT, auditionListRef, false)}
-            {tab == 'mylist' && (subListId
-              ? renderSongList(subListId, subListRef, false)
-              : (
-                <>
-                  <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
-                  <View style={styles.content}>
-                    <FlatList
-                      data={myLists}
-                      keyExtractor={(item, i) => `${item.id}_${i}`}
-                      getItemLayout={(_: unknown, i: number) => ({ length: ROW_H, offset: ROW_H * i, index: i })}
-                      windowSize={9}
-                      renderItem={({ item }) => (
-                        <ListRow name={getListName(item.id)} count={getSongs(item.id).length}
-                          onPress={() => { setSubListId(item.id); exitMulti(); setActiveList(item.id) }} />
-                      )}
-                      ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>暂无列表</Text>}
-                    />
-                  </View>
-                </>
-              ))}
-          </View>
+          {/* 内容区：横向分页 ScrollView（第49轮）——左右滑动跟手、松手吸附动画；
+              标签点击切换同样带动画（scrollTo animated） */}
+          <ScrollView
+            ref={pagerRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            style={styles.pager}
+            onLayout={e => {
+              const w = e.nativeEvent.layout.width
+              if (w > 0 && Math.abs(w - pagerW) > 1) setPagerW(w)
+            }}
+            onMomentumScrollEnd={handlePagerScrollEnd}
+            onScrollEndDrag={handlePagerScrollEnd}
+          >
+            {TABS.map(t => renderPage(t.id))}
+          </ScrollView>
 
           {/* 底部：多选操作条 / 上一首+收起面板+下一首 */}
           {multi
