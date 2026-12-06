@@ -9,6 +9,7 @@ import {
   AlbumDetail,
   SingerDetail,
   Comment,
+  MVPlayer,
   // Setting,
 } from '@/screens'
 import { Provider } from '@/store/Provider'
@@ -20,6 +21,7 @@ import {
   ALBUM_DETAIL_SCREEN,
   SINGER_DETAIL_SCREEN,
   COMMENT_SCREEN,
+  MV_SCREEN,
   VERSION_MODAL,
   PACT_MODAL,
   SYNC_MODE_MODAL,
@@ -50,6 +52,7 @@ export default () => {
   Navigation.registerComponent(ALBUM_DETAIL_SCREEN, () => WrappedComponent(AlbumDetail))
   Navigation.registerComponent(SINGER_DETAIL_SCREEN, () => WrappedComponent(SingerDetail))
   Navigation.registerComponent(COMMENT_SCREEN, () => WrappedComponent(Comment))
+  Navigation.registerComponent(MV_SCREEN, () => WrappedComponent(MVPlayer))
   Navigation.registerComponent(VERSION_MODAL, () => WrappedComponent(VersionModal))
   Navigation.registerComponent(PACT_MODAL, () => WrappedComponent(PactModal))
   Navigation.registerComponent(SYNC_MODE_MODAL, () => WrappedComponent(SyncModeModal))
