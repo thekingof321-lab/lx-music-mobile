@@ -51,8 +51,18 @@ export const EQ_PRESET_LABELS: Record<string, string> = {
   soft: '柔和',
 }
 
-/** Android PresetReverb 系统预设（aux 效果，已 attach 到 ExoPlayer） */
-export const REVERB_NAMES = ['关闭', '小房间', '房间', '大厅', '音乐厅', '大音乐厅', '金属板']
+/** Android PresetReverb 系统预设（aux 效果，已 attach 到 ExoPlayer）。
+ *  对齐桌面版：每个环境自带默认的环境音效增益(wet)与原始音频增益(loud)，
+ *  选中环境时两个滑条自动同步（wet 越大混响越明显，loud 随之轻微压低干声）。 */
+export const REVERB_PRESETS: Array<{ label: string, wet: number, loud: number }> = [
+  { label: '关闭', wet: 0, loud: 100 },
+  { label: '小房间', wet: 55, loud: 100 },
+  { label: '房间', wet: 65, loud: 98 },
+  { label: '大厅', wet: 75, loud: 95 },
+  { label: '音乐厅', wet: 85, loud: 92 },
+  { label: '大音乐厅', wet: 95, loud: 90 },
+  { label: '金属板', wet: 90, loud: 88 },
+]
 
 export const getSoundEffectBands = async(): Promise<EffectBand[]> => {
   if (!native?.getBands) return []
