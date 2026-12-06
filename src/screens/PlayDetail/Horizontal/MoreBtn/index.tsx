@@ -26,8 +26,8 @@ export default () => {
     <View style={styles.container}>
       <TimeoutExitBtn />
       <MusicAddBtn />
-      <PlayModeBtn />
       <QueueBtn />
+      <PlayModeBtn />
     </View>
   )
 }
