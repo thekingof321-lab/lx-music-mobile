@@ -1,18 +1,27 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { FlatList, ScrollView, TouchableOpacity, View, Dimensions } from 'react-native'
-import Popup, { type PopupType } from '@/components/common/Popup'
+import { FlatList, TouchableOpacity, View, Dimensions } from 'react-native'
+import PagerView from 'react-native-pager-view'
+import Popup, { type PopupType, usePopupScroll } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
+import Menu, { type Menus, type MenuType } from '@/components/common/Menu'
+import LocatePlayingBtn from '@/components/common/LocatePlayingBtn'
+import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { LIST_IDS } from '@/config/constant'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
-import { getListMusicSync } from '@/utils/listManage'
+import { getListMusicSync, getListMusics } from '@/utils/listManage'
 import { playList } from '@/core/player/player'
 import { setActiveList } from '@/core/list'
+import {
+  handlePlay as playListFromAction,
+  handlePlayLater as playLaterFromAction,
+  handleShare,
+  handleShowMusicSourceDetail,
+} from '@/screens/Home/Views/Mylist/MusicList/listAction'
 
-// Popup 的 bottom 容器 maxHeight 为 78%，还要留出标题栏高度，故面板取 70% 屏高
 const PANEL_HEIGHT = Math.round(Dimensions.get('window').height * 0.70)
 
 export interface PlayQueuePopupType {
@@ -23,7 +32,7 @@ type TabId = 'playing' | 'audition' | 'mylist'
 
 const TABS: Array<{ id: TabId, label: string }> = [
   { id: 'playing', label: '正在播放' },
-  { id: 'audition', label: '试听列表' },
+  { id: 'audition', label: '已试听列表' },
   { id: 'mylist', label: '我的列表' },
 ]
 
@@ -61,12 +70,19 @@ const getListName = (id: string) => {
   }
 }
 
-const SongRow = ({ item, index, active, onPress }: {
-  item: LX.Music.MusicInfo, index: number, active: boolean, onPress: () => void
+interface MenuTarget {
+  musicInfo: LX.Music.MusicInfo
+  index: number
+  listId: string
+}
+
+const SongRow = ({ item, index, active, onPress, onPlayLater, onAdd, onLongPress }: {
+  item: LX.Music.MusicInfo, index: number, active: boolean,
+  onPress: () => void, onPlayLater: () => void, onAdd: () => void, onLongPress: () => void
 }) => {
   const theme = useTheme()
   return (
-    <TouchableOpacity activeOpacity={0.7} style={{ ...styles.songRow, borderBottomColor: theme['c-border-background'] }} onPress={onPress}>
+    <TouchableOpacity activeOpacity={0.7} style={{ ...styles.songRow, borderBottomColor: theme['c-border-background'] }} onPress={onPress} onLongPress={onLongPress}>
       <View style={styles.songIndex}>
         {active
           ? <Icon name="volume-higt" size={14} color={theme['c-primary']} />
@@ -76,7 +92,16 @@ const SongRow = ({ item, index, active, onPress }: {
         <Text size={14} numberOfLines={1} color={active ? theme['c-primary'] : theme['c-font']}>{item.name}</Text>
         <Text size={11} numberOfLines={1} color={theme['c-font-label']}>{item.singer}</Text>
       </View>
-      <Icon name="play-outline" size={14} color={theme['c-font-label']} />
+      {/* 行尾操作：稍后播放 / 添加到列表 / 播放 */}
+      <TouchableOpacity style={styles.rowBtn} activeOpacity={0.6} onPress={onPlayLater}>
+        <Icon name="music_time" size={15} color={theme['c-font-label']} />
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.rowBtn} activeOpacity={0.6} onPress={onAdd}>
+        <Icon name="add-music" size={15} color={theme['c-font-label']} />
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.rowBtn} activeOpacity={0.6} onPress={onPress}>
+        <Icon name="play-outline" size={14} color={theme['c-font-label']} />
+      </TouchableOpacity>
     </TouchableOpacity>
   )
 }
@@ -98,10 +123,36 @@ const ListRow = ({ name, count, onPress }: { name: string, count: number, onPres
 export default forwardRef<PlayQueuePopupType>((_, ref) => {
   const theme = useTheme()
   const popupRef = useRef<PopupType>(null)
+  const sc = usePopupScroll()
   const [visible, setVisible] = useState(false)
   const [tab, setTab] = useState<TabId>('playing')
   const [tick, setTick] = useState(0)
   const [subListId, setSubListId] = useState<string | null>(null)
+  // 异步加载的歌曲数据缓存：修复「我的列表」计数全 0（getListMusicSync 只读内存缓存，
+  // 从未打开过的列表缓存为空，必须走 getListMusics 异步从磁盘加载）
+  const [songsMap, setSongsMap] = useState<Map<string, LX.Music.MusicInfo[]>>(new Map())
+  const pagerRef = useRef<PagerView>(null)
+  const playingListRef = useRef<FlatList<LX.Music.MusicInfo>>(null)
+  const auditionListRef = useRef<FlatList<LX.Music.MusicInfo>>(null)
+  const subListRef = useRef<FlatList<LX.Music.MusicInfo>>(null)
+  const menuRef = useRef<MenuType>(null)
+  const menuTargetRef = useRef<MenuTarget | null>(null)
+  const musicAddRef = useRef<MusicAddModalType>(null)
+
+  const currentMusicId = playerState.playMusicInfo.musicInfo?.id ?? ''
+  const playingListId = playerState.playInfo.playerListId ?? ''
+  const myLists = listState.allList
+
+  const loadList = (id: string) => {
+    if (!id) return
+    void getListMusics(id).then(list => {
+      setSongsMap(prev => {
+        const next = new Map(prev)
+        next.set(id, list)
+        return next
+      })
+    })
+  }
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -116,6 +167,7 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     },
   }))
 
+  // 打开/切页/刷新事件时异步加载对应列表数据
   useEffect(() => {
     if (!visible) return
     const refresh = () => setTick(v => v + 1)
@@ -133,79 +185,196 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     }
   }, [visible])
 
+  useEffect(() => {
+    if (!visible) return
+    if (tab == 'playing' && playingListId) loadList(playingListId)
+    else if (tab == 'audition') loadList(LIST_IDS.DEFAULT)
+    else if (tab == 'mylist' && subListId) loadList(subListId)
+    else if (tab == 'mylist') {
+      // 「我的列表」总览：把每个列表的歌曲都拉进缓存以显示真实数量
+      for (const l of myLists) {
+        if (!songsMap.has(l.id)) loadList(l.id)
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, tab, subListId, playingListId, tick])
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   void tick
-  const playingListId = playerState.playInfo.playerListId ?? ''
-  const currentMusicId = playerState.playMusicInfo.musicInfo?.id ?? ''
 
-  let listId = ''
-  let title = ''
-  if (tab == 'playing') { listId = playingListId; title = getListName(playingListId) || '当前播放列表' }
-  else if (tab == 'audition') { listId = LIST_IDS.DEFAULT; title = '试听列表（已试听）' }
-  else if (subListId) { listId = subListId; title = getListName(subListId) }
+  const getSongs = (id: string): LX.Music.MusicInfo[] => {
+    if (!id) return []
+    return songsMap.get(id) ?? (getListMusicSync(id) as LX.Music.MusicInfo[])
+  }
 
-  const songs: LX.Music.MusicInfo[] = listId ? getListMusicSync(listId) as LX.Music.MusicInfo[] : []
-  const myLists = listState.allList
+  const title = tab == 'playing'
+    ? (getListName(playingListId) || '当前播放列表')
+    : tab == 'audition'
+      ? '已试听列表'
+      : subListId
+        ? getListName(subListId)
+        : ''
+
+  const tabListId = tab == 'playing'
+    ? playingListId
+    : tab == 'audition'
+      ? LIST_IDS.DEFAULT
+      : (subListId ?? '')
+
+  const songs = tabListId ? getSongs(tabListId) : []
 
   const handlePlay = (id: string, index: number) => {
     void playList(id, index)
     popupRef.current?.setVisible(false)
   }
 
+  const handlePlayLater = (id: string, musicInfo: LX.Music.MusicInfo) => {
+    const target = id || playingListId
+    playLaterFromAction(target, musicInfo, [], () => {})
+  }
+
+  const handleLocate = (flatRef: React.RefObject<FlatList<LX.Music.MusicInfo>>, list: LX.Music.MusicInfo[]) => {
+    const idx = list.findIndex(m => m.id == currentMusicId)
+    if (idx < 0) return
+    try {
+      flatRef.current?.scrollToIndex({ index: idx, viewPosition: 0, animated: true })
+    } catch {}
+  }
+
+  const locateActive = songs.length > 0 && songs.some(m => m.id == currentMusicId)
+
+  // ===== 长按菜单 =====
+  const showMenu = (musicInfo: LX.Music.MusicInfo, index: number, listId: string) => {
+    menuTargetRef.current = { musicInfo, index, listId }
+    const menus: Menus = [
+      { action: 'play', label: global.i18n.t('play') },
+      { action: 'playLater', label: global.i18n.t('play_later') },
+      { action: 'add', label: global.i18n.t('add_to') },
+      { action: 'share', label: global.i18n.t('share_title_music') },
+      { action: 'detail', label: global.i18n.t('music_source_detail') },
+    ]
+    setMenuState(menus)
+  }
+  const [menuState, setMenuState] = useState<Menus>([])
+  useEffect(() => {
+    if (menuState.length) {
+      requestAnimationFrame(() => menuRef.current?.showCenter({ x: 0, y: 0, w: 0, h: 0 }))
+    }
+  }, [menuState])
+
+  const handleMenuPress = ({ action }: { action: string, label: string, disabled?: boolean }) => {
+    const info = menuTargetRef.current
+    setMenuState([])
+    if (!info) return
+    switch (action) {
+      case 'play':
+        handlePlay(info.listId, info.index)
+        break
+      case 'playLater':
+        handlePlayLater(info.listId, info.musicInfo)
+        break
+      case 'add':
+        musicAddRef.current?.show({ musicInfo: info.musicInfo, listId: info.listId, isMove: false })
+        break
+      case 'share':
+        handleShare(info.musicInfo)
+        break
+      case 'detail':
+        void handleShowMusicSourceDetail(info.musicInfo)
+        break
+    }
+  }
+
+  const renderSongList = (listId: string, flatRef: React.RefObject<FlatList<LX.Music.MusicInfo>>) => {
+    const list = getSongs(listId)
+    return (
+      <>
+        <View style={styles.listTitleRow}>
+          <Text size={12} color={theme['c-font-label']} numberOfLines={1} style={styles.listTitle}>{`${title}${list.length ? ` · ${list.length} 首` : ''}`}</Text>
+          <LocatePlayingBtn active={list.length > 0 && list.some(m => m.id == currentMusicId)} onPress={() => handleLocate(flatRef, list)} />
+        </View>
+        <View style={styles.content}>
+          <FlatList
+            ref={flatRef}
+            data={list}
+            keyExtractor={(item, i) => `${item.id}_${i}`}
+            scrollEnabled={sc.enabled}
+            onScroll={sc.onScroll}
+            onMomentumScrollEnd={sc.onScroll}
+            renderItem={({ item, index }) => (
+              <SongRow item={item} index={index} active={item.id == currentMusicId && tab == 'playing'}
+                onPress={() => handlePlay(listId, index)}
+                onPlayLater={() => handlePlayLater(listId, item)}
+                onAdd={() => { void musicAddRef.current?.show({ musicInfo: item, listId, isMove: false }) }}
+                onLongPress={() => showMenu(item, index, listId)} />
+            )}
+            ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>列表为空</Text>}
+          />
+        </View>
+      </>
+    )
+  }
+
   return visible
     ? (
-      <Popup ref={popupRef} title="播放列表" position="bottom">
+      <Popup ref={popupRef} title="播放列表" position="bottom" onPullClose={() => popupRef.current?.setVisible(false)}>
         <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
-          {/* 页签 */}
+          {/* 页签：支持左右滑动切换（PagerView） */}
           <View style={styles.tabs}>
-            {TABS.map(t => (
-              <TouchableOpacity key={t.id} activeOpacity={0.7} style={styles.tabItem} onPress={() => { setTab(t.id); setSubListId(null) }}>
+            {TABS.map((t, i) => (
+              <TouchableOpacity key={t.id} activeOpacity={0.7} style={styles.tabItem}
+                onPress={() => { setTab(t.id); setSubListId(null); pagerRef.current?.setPage(i) }}>
                 <Text size={14} color={tab == t.id ? theme['c-primary'] : theme['c-font-label']} style={tab == t.id ? styles.tabTextActive : null}>{t.label}</Text>
                 <View style={{ ...styles.tabUnderline, backgroundColor: tab == t.id ? theme['c-primary'] : 'transparent' }} />
               </TouchableOpacity>
             ))}
           </View>
 
-          {/* 当前列表标题 */}
-          {tab == 'mylist' && !subListId
-            ? <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
-            : (
-              <View style={styles.listTitleRow}>
-                {tab == 'mylist' && subListId
-                  ? <TouchableOpacity activeOpacity={0.7} onPress={() => setSubListId(null)} style={styles.backBtn}>
-                      <Icon name="chevron-left" size={16} color={theme['c-primary']} />
-                    </TouchableOpacity>
-                  : null}
-                <Text size={12} color={theme['c-font-label']} numberOfLines={1} style={styles.listTitle}>{`${title}${songs.length ? ` · ${songs.length} 首` : ''}`}</Text>
-              </View>
-            )}
-
-          {/* 列表内容 */}
-          <View style={styles.content}>
-            {tab == 'mylist' && !subListId
-              ? (
-                <FlatList
-                  data={myLists}
-                  keyExtractor={(item, i) => `${item.id}_${i}`}
-                  renderItem={({ item }) => (
-                    <ListRow name={getListName(item.id)} count={getListMusicSync(item.id).length}
-                      onPress={() => { setSubListId(item.id); setActiveList(item.id) }} />
-                  )}
-                  ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>暂无列表</Text>}
-                />
-              )
-              : (
-                <FlatList
-                  data={songs}
-                  keyExtractor={(item, i) => `${item.id}_${i}`}
-                  renderItem={({ item, index }) => (
-                    <SongRow item={item} index={index} active={item.id == currentMusicId && tab == 'playing'}
-                      onPress={() => handlePlay(listId, index)} />
-                  )}
-                  ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>列表为空</Text>}
-                />
-              )}
-          </View>
+          <PagerView
+            ref={pagerRef}
+            style={styles.pager}
+            initialPage={0}
+            onPageSelected={e => {
+              const next = TABS[e.nativeEvent.position]?.id
+              if (next && next != tab) {
+                setTab(next)
+                setSubListId(null)
+              }
+            }}
+          >
+            {/* 正在播放 */}
+            <View key="playing" collapsable={false}>
+              {renderSongList(playingListId || '', playingListRef)}
+            </View>
+            {/* 已试听列表 */}
+            <View key="audition" collapsable={false}>
+              {renderSongList(LIST_IDS.DEFAULT, auditionListRef)}
+            </View>
+            {/* 我的列表 */}
+            <View key="mylist" collapsable={false}>
+              {subListId
+                ? renderSongList(subListId, subListRef)
+                : (
+                  <>
+                    <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲，列表置顶后可下拉关闭</Text>
+                    <View style={styles.content}>
+                      <FlatList
+                        data={myLists}
+                        keyExtractor={(item, i) => `${item.id}_${i}`}
+                        scrollEnabled={sc.enabled}
+                        onScroll={sc.onScroll}
+                        onMomentumScrollEnd={sc.onScroll}
+                        renderItem={({ item }) => (
+                          <ListRow name={getListName(item.id)} count={getSongs(item.id).length}
+                            onPress={() => { setSubListId(item.id); setActiveList(item.id) }} />
+                        )}
+                        ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>暂无列表</Text>}
+                      />
+                    </View>
+                  </>
+                )}
+            </View>
+          </PagerView>
 
           {/* 底部操作：面板本就叠在播放页上，收起即回到播放页 */}
           <View style={styles.footer}>
@@ -215,6 +384,12 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* 长按歌曲菜单 */}
+        {menuState.length
+          ? <Menu ref={menuRef} menus={menuState} onPress={handleMenuPress} />
+          : null}
+        <MusicAddModal ref={musicAddRef} onAdded={() => setTick(v => v + 1)} />
       </Popup>
       )
     : null
@@ -247,16 +422,18 @@ const styles = createStyle({
     borderRadius: 2,
     marginTop: 6,
   },
+  pager: {
+    flex: 1,
+  },
   listTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 8,
+    paddingHorizontal: 4,
+    gap: 8,
   },
   listHint: {
     paddingVertical: 8,
-  },
-  backBtn: {
-    paddingRight: 8,
   },
   listTitle: {
     flex: 1,
@@ -280,6 +457,12 @@ const styles = createStyle({
     flex: 1,
     paddingHorizontal: 6,
     gap: 3,
+  },
+  rowBtn: {
+    width: 34,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   empty: {
     textAlign: 'center',
