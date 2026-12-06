@@ -6,11 +6,32 @@ import { setStop } from '@/plugins/player'
 import { delayUpdateMusicInfo } from '@/plugins/player/playList'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
+import { updateListMusicPosition } from '@/core/list'
+import { getListMusicSync } from '@/utils/listManage'
+import { LIST_IDS } from '@/config/constant'
 
 
 export default async(setting: LX.AppSetting) => {
   const setPlayStatus = () => {
     setIsPlay(true)
+    movePlayedToTop()
+  }
+
+  // 第49轮：已试听列表按最近播放排序——刚播过的歌立刻上升到第 1 位，
+  // 而不是保留原来的位置。仅在当前播放的就是已试听列表（DEFAULT）里的歌时触发。
+  // lastMovedId：暂停后恢复播放会再次触发 play 事件，同一首歌只移动一次。
+  let lastMovedId = ''
+  const movePlayedToTop = () => {
+    const playInfo = playerState.playInfo
+    const musicInfo = playerState.playMusicInfo.musicInfo
+    if (!musicInfo || playInfo.playerListId != LIST_IDS.DEFAULT || playerState.playMusicInfo.isTempPlay) return
+    if (musicInfo.id == lastMovedId) return
+    const list = getListMusicSync(LIST_IDS.DEFAULT) as LX.Music.MusicInfo[] | undefined
+    if (!list?.length) return
+    const idx = list.findIndex(m => m.id == musicInfo.id)
+    if (idx <= 0) return // 不在列表里 / 已经在第 1 位
+    lastMovedId = musicInfo.id
+    void updateListMusicPosition(LIST_IDS.DEFAULT, 0, [musicInfo.id])
   }
   const setPauseStatus = () => {
     setIsPlay(false)
