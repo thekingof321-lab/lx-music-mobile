@@ -8,6 +8,7 @@ import Header from './components/Header'
 import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
 import PageContent from '@/components/PageContent'
+import PlayModeHintOverlay from '../components/PlayModeHintOverlay'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 
 import Pic from './Pic'
@@ -71,6 +72,7 @@ export default memo(({ componentId }: { componentId: string }) => {
           <Lyric />
         </View>
       </View>
+      <PlayModeHintOverlay />
     </PageContent>
   )
 })
