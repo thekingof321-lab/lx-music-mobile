@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { toast } from '@/utils/tools'
+import { showPlayModeHint } from '@/core/player/playModeHint'
 import { MUSIC_TOGGLE_MODE_LIST, MUSIC_TOGGLE_MODE } from '@/config/constant'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
@@ -34,7 +34,7 @@ export default memo(() => {
         modeName = 'play_single'
         break
     }
-    toast(t(modeName))
+    showPlayModeHint(t(modeName))
   }
 
   const playModeIcon = useMemo(() => {
