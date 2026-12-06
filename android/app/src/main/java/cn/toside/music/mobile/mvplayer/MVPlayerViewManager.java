@@ -1,8 +1,10 @@
 package cn.toside.music.mobile.mvplayer;
 
+import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.ViewGroup;
@@ -26,20 +28,26 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * MV 视频播放原生组件（第45轮首版 / 第46轮大改）。
+ * MV 视频播放原生组件（第45轮首版 / 第46轮大改 / 第49轮比例修复）。
  * 用 Android 自带 MediaPlayer + SurfaceView 实现（media3 是 RNTP 模块的 implementation
  * 依赖，app 模块编译期不可见）。B站视频流要求带 Referer 头。
  *
- * 第46轮改动（支持进度条/暂停/切页进度记忆）：
- * - MediaPlayer 改为静态单例：SurfaceView 销毁重建（切 tab、页面滚动）只 setDisplay(null)
- *   解除画面，不释放播放器——进度保留，音频状态由 JS 端 paused prop 控制。
- * - 新增 paused / seekMs prop：JS 控制暂停恢复与拖动进度。
- * - 新增 onMVProgress 直接事件：每 500ms 上报 position/duration 供进度条显示。
+ * 第49轮改动（修复画面拉伸变形/黑边比例不对）：
+ * - MediaPlayer 会把视频强制拉伸铺满 SurfaceView（比例不同即变形）。现在 prepared
+ *   后取视频真实宽高，按比例把 SurfaceView 缩放居中（letterbox），任何容器尺寸
+ *   （预览/全屏/横屏）都不再变形，黑边只在不可避免时出现。
+ * - 新增 onMVVideoSize 直接事件：把视频宽高报给 JS，JS 可据此调整容器比例。
+ * - 容器尺寸变化（全屏切换/旋转屏）时 onSizeChanged 自动重排版。
  */
 public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
 
     public static final String NAME = "MVPlayerView";
     private static final String EVENT_PROGRESS = "onMVProgress";
+    private static final String EVENT_VIDEO_SIZE = "onMVVideoSize";
+
+    // 视频真实宽高（第49轮 letterbox 用；0 = 未知）
+    private static int sVideoW = 0;
+    private static int sVideoH = 0;
 
     private static final String UA =
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
@@ -59,6 +67,18 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
         public void run() {
             try {
                 if (sPlayer != null && sPrepared && sReactContext != null && !sViews.isEmpty()) {
+                    // 第49轮：部分流 prepared 时视频尺寸还是 0，播放中再补取一次
+                    if (sVideoW <= 0) {
+                        try {
+                            int w = sPlayer.getVideoWidth();
+                            int h = sPlayer.getVideoHeight();
+                            if (w > 0 && h > 0) {
+                                sVideoW = w;
+                                sVideoH = h;
+                                relayoutAll();
+                            }
+                        } catch (Exception ignored) {}
+                    }
                     WritableMap map = Arguments.createMap();
                     map.putInt("position", sPlayer.getCurrentPosition());
                     int dur = sPlayer.getDuration();
@@ -86,6 +106,70 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
         sPendingSeekMs = -1;
     }
 
+    /** 第49轮：按视频真实比例调整 SurfaceView 尺寸并在容器内居中（letterbox）。
+     *  视频宽高未知或容器未布局时回退铺满。 */
+    public static void layoutSurface(FrameLayout root) {
+        SurfaceView sv = findSurfaceView(root);
+        if (sv == null) return;
+        int rw = root.getWidth();
+        int rh = root.getHeight();
+        FrameLayout.LayoutParams lp;
+        if (rw <= 0 || rh <= 0 || sVideoW <= 0 || sVideoH <= 0) {
+            lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        } else {
+            float scale = Math.min(rw / (float) sVideoW, rh / (float) sVideoH);
+            int w = Math.max(1, Math.round(sVideoW * scale));
+            int h = Math.max(1, Math.round(sVideoH * scale));
+            lp = new FrameLayout.LayoutParams(w, h);
+            lp.gravity = Gravity.CENTER;
+        }
+        ViewGroup.LayoutParams cur = sv.getLayoutParams();
+        if (cur == null || cur.width != lp.width || cur.height != lp.height) {
+            sv.setLayoutParams(lp);
+        }
+    }
+
+    private static void relayoutAll() {
+        sHandler.post(() -> {
+            for (FrameLayout v : sViews) layoutSurface(v);
+            emitVideoSize();
+        });
+    }
+
+    private static void emitVideoSize() {
+        if (sVideoW <= 0 || sVideoH <= 0 || sReactContext == null || sViews.isEmpty()) return;
+        try {
+            WritableMap map = Arguments.createMap();
+            map.putInt("width", sVideoW);
+            map.putInt("height", sVideoH);
+            FrameLayout target = sViews.get(sViews.size() - 1);
+            sReactContext.getJSModule(RCTEventEmitter.class)
+                .receiveEvent(target.getId(), EVENT_VIDEO_SIZE, map);
+        } catch (Exception ignored) {}
+    }
+
+    /** prepared 回调统一入口：记录视频尺寸 + 重新排版 + 上报 JS */
+    private static void onPreparedCommon(MediaPlayer p) {
+        sPrepared = true;
+        try {
+            int w = p.getVideoWidth();
+            int h = p.getVideoHeight();
+            if (w > 0 && h > 0 && (w != sVideoW || h != sVideoH)) {
+                sVideoW = w;
+                sVideoH = h;
+                relayoutAll();
+            }
+        } catch (Exception ignored) {}
+        if (sPendingSeekMs > 0) {
+            try { p.seekTo(sPendingSeekMs); } catch (Exception ignored) {}
+            sPendingSeekMs = -1;
+        }
+        if (!sPaused) {
+            try { p.start(); } catch (Exception ignored) {}
+        }
+    }
+
     private static void ensurePlayer(FrameLayout root) {
         if (sUrl == null || sUrl.isEmpty()) return;
         if (sPlayer != null) return;
@@ -96,14 +180,7 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
                 .build());
             sPlayer.setOnPreparedListener(p -> {
-                sPrepared = true;
-                if (sPendingSeekMs > 0) {
-                    try { p.seekTo(sPendingSeekMs); } catch (Exception ignored) {}
-                    sPendingSeekMs = -1;
-                }
-                if (!sPaused) {
-                    try { p.start(); } catch (Exception ignored) {}
-                }
+                onPreparedCommon(p);
             });
             sPlayer.setOnErrorListener((p, what, extra) -> true);
             Map<String, String> headers = new HashMap<>();
@@ -163,14 +240,7 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
                     .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
                     .build());
                 sPlayer.setOnPreparedListener(p -> {
-                    sPrepared = true;
-                    if (sPendingSeekMs > 0) {
-                        try { p.seekTo(sPendingSeekMs); } catch (Exception ignored) {}
-                        sPendingSeekMs = -1;
-                    }
-                    if (!sPaused) {
-                        try { p.start(); } catch (Exception ignored) {}
-                    }
+                    onPreparedCommon(p);
                 });
                 sPlayer.setOnErrorListener((p, what, extra) -> true);
                 Map<String, String> headers = new HashMap<>();
@@ -210,13 +280,27 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
     @Override
     public Map<String, Object> getExportedCustomDirectEventTypeConstants() {
         return com.facebook.react.common.MapBuilder.<String, Object>of(
-            EVENT_PROGRESS, com.facebook.react.common.MapBuilder.of("registrationName", EVENT_PROGRESS));
+            EVENT_PROGRESS, com.facebook.react.common.MapBuilder.of("registrationName", EVENT_PROGRESS),
+            EVENT_VIDEO_SIZE, com.facebook.react.common.MapBuilder.of("registrationName", EVENT_VIDEO_SIZE));
+    }
+
+    /** 第49轮：容器尺寸变化（全屏切换/旋转屏）时自动按视频比例重排版 */
+    public static class PlayerRootView extends FrameLayout {
+        public PlayerRootView(@NonNull Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w > 0 && h > 0) MVPlayerViewManager.layoutSurface(this);
+        }
     }
 
     @NonNull
     @Override
     public FrameLayout createViewInstance(@NonNull ThemedReactContext reactContext) {
-        FrameLayout root = new FrameLayout(reactContext);
+        PlayerRootView root = new PlayerRootView(reactContext);
         SurfaceView surface = new SurfaceView(reactContext);
         root.addView(surface, new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -237,11 +321,14 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
             return;
         }
         if (newUrl.equals(sUrl)) return; // 视图重挂载，保留播放器与进度
-        // 换 MV：重建播放器
+        // 换 MV：重建播放器（重置视频尺寸缓存并恢复铺满，等新视频 prepared 后再 letterbox）
         releasePlayer();
+        sVideoW = 0;
+        sVideoH = 0;
         sUrl = newUrl;
         sPaused = false;
         ensurePlayer(root);
+        layoutSurface(root);
     }
 
     @ReactProp(name = "paused", defaultBoolean = false)
