@@ -247,6 +247,8 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
     @ReactProp(name = "paused", defaultBoolean = false)
     public void setPaused(FrameLayout root, boolean paused) {
         sPaused = paused;
+        // 第48轮：MV 播放中屏幕常亮（用户反馈播视频时未触控会熄屏只留声音）
+        root.setKeepScreenOn(!paused);
         if (sPlayer == null || !sPrepared) return;
         try {
             if (paused) {
