@@ -17,6 +17,7 @@ import List, { type ListType } from './List'
 import { addHistoryWord } from '@/core/search/search'
 import SearchTypeSelector from './SearchTypeSelector'
 import RecognitionView from './RecognitionView'
+import MVView, { type MVViewType } from './MVView'
 
 
 interface SearchInfo {
@@ -35,6 +36,7 @@ export default () => {
   const headerBarRef = useRef<HeaderBarType>(null)
   const searchTipListRef = useRef<TipListType>(null)
   const listRef = useRef<ListType>(null)
+  const mvViewRef = useRef<MVViewType>(null)
   const layoutHeightRef = useRef<number>(0)
   const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music', typeSources: { music: null, songlist: null, recognition: null } })
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
@@ -88,6 +90,12 @@ export default () => {
         const source = searchInfo.current.typeSources.recognition ?? 'all'
         searchInfo.current.source = source
         headerBarRef.current?.setSourceList(searchMusicState.sources, source as never)
+        return
+      }
+      // MV：B站单一源，无音源选择
+      if (type == 'mv') {
+        searchInfo.current.source = 'kw'
+        headerBarRef.current?.setSourceList(searchMusicState.sources, 'kw')
         return
       }
       // 切换类型时恢复该类型自己记忆的音源（未选过则用默认值）
@@ -158,6 +166,8 @@ export default () => {
         searchInfo.current.typeSources.recognition = source
         patch.recognitionSource = source as never
         break
+      case 'mv':
+        break
     }
     void saveSearchSetting(patch)
     if (searchInfo.current.searchType == 'recognition') return // 识歌页无结果列表
@@ -187,6 +197,10 @@ export default () => {
     headerBarRef.current?.setText(text)
     headerBarRef.current?.blur()
     void addHistoryWord(text)
+    if (searchInfo.current.searchType == 'mv') {
+      mvViewRef.current?.search(text)
+      return
+    }
     listRef.current?.loadList(text, searchInfo.current.source, searchInfo.current.searchType)
   }
   const handleShowTipList: HeaderBarProps['onShowTipList'] = () => {
@@ -214,12 +228,14 @@ export default () => {
         {
           viewType == 'recognition'
             ? <RecognitionView getSource={() => searchInfo.current.source} />
-            : (
-                <>
-                  <TipList ref={searchTipListRef} onSearch={handleSearch} />
-                  <List ref={listRef} onSearch={handleSearch} onLocateIndexChanged={handleLocateIndexChanged} />
-                </>
-              )
+            : viewType == 'mv'
+              ? <MVView ref={mvViewRef} />
+              : (
+                  <>
+                    <TipList ref={searchTipListRef} onSearch={handleSearch} />
+                    <List ref={listRef} onSearch={handleSearch} onLocateIndexChanged={handleLocateIndexChanged} />
+                  </>
+                )
         }
       </View>
     </View>
