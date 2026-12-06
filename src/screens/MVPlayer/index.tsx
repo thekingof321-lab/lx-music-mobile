@@ -10,15 +10,27 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import MVView, { type MVViewType } from '@/screens/Home/Views/Search/MVView'
 
 /** MV 播放页（第45轮）：详情页入口进入，自动以「歌名 歌手」搜索 B站 MV。
- *  第46轮：header 增加状态栏高度留白（修复返回键与系统时钟重叠）；
- *  返回退出时 MV 自动暂停保进度、被暂停的歌曲自动恢复播放（见 MVView 卸载兜底）。 */
+ *  第46轮：header 增加状态栏高度留白（修复返回键与系统时钟重叠）。
+ *  第47轮：离开页面必须关闭 MV（用户明确「离开 MV 界面应该是关闭 MV」）。
+ *  双保险：① RNN componentDidDisappear 事件（页面消失即触发，比 unmount 更早更可靠，
+ *  修复「MV 界面切回歌曲时 MV 还在响」）② unmount cleanup 兜底。 */
 export default ({ componentId, keyword }: { componentId: string, keyword?: string }) => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
   const mvRef = useRef<MVViewType>(null)
 
-  // 卸载兜底：确保退出页面时 MV 播放器停住（组件卸载时原生侧会自动 pause）
-  useEffect(() => () => { mvRef.current?.stop() }, [])
+  // 页面消失时关闭 MV 并恢复歌曲
+  useEffect(() => {
+    const listener = Navigation.events().registerComponentListener({
+      componentDidDisappear: () => {
+        mvRef.current?.stop()
+      },
+    }, componentId)
+    return () => {
+      listener.remove()
+      mvRef.current?.stop()
+    }
+  }, [componentId])
 
   return (
     <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
