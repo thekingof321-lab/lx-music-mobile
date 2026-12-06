@@ -82,16 +82,30 @@ export default ({ onQueryChange }: { onQueryChange: (q: string) => void }) => {
 
   const hasQuery = text.trim().length > 0
 
+  const handleClear = () => {
+    setText('')
+    onQueryChange('')
+  }
+
   return (
     <View style={styles.container}>
-      <View style={styles.searchBox}>
-        <Input
-          onChangeText={handleChangeText}
-          placeholder="搜索所有列表中的歌曲"
-          value={text}
-          style={styles.input}
-          clearBtn
-        />
+      {/* 一行搜索框（第50轮）：高度对齐搜索导航页聚合搜索框；右侧「清除」胶囊边框按钮 */}
+      <View style={styles.searchRow}>
+        <View style={{ ...styles.searchInputWrap, borderColor: theme['c-border-background'], backgroundColor: theme['c-primary-background-active'] }}>
+          <Input
+            onChangeText={handleChangeText}
+            placeholder="搜索所有列表中的歌曲"
+            value={text}
+            style={styles.input}
+          />
+        </View>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          style={{ ...styles.clearBtn, borderColor: hasQuery ? theme['c-primary'] : theme['c-border-background'] }}
+          onPress={handleClear}
+        >
+          <Text size={12} color={hasQuery ? theme['c-primary'] : theme['c-font-label']}>清除</Text>
+        </TouchableOpacity>
       </View>
       {hasQuery
         ? (
@@ -134,17 +148,38 @@ const styles = createStyle({
     flexGrow: 0,
     flexShrink: 1,
   },
-  searchBox: {
-    paddingHorizontal: 8,
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
     paddingVertical: 6,
+    gap: 8,
+  },
+  searchInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    paddingHorizontal: 12,
   },
   input: {
-    height: 36,
+    height: 32,
+  },
+  clearBtn: {
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   results: {
     flexGrow: 1,
     flexShrink: 1,
-    minHeight: 200,
+    // 第50轮：结果列表高度封顶，不再撑满整个抽屉（此前巨大空白区域）
+    maxHeight: 340,
   },
   row: {
     flexDirection: 'row',
