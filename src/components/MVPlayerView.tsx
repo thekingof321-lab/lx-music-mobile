@@ -9,6 +9,8 @@ interface MVPlayerProps {
   seekMs?: number
   /** 原生每 500ms 上报进度 */
   onMVProgress?: (e: { nativeEvent: { position: number, duration: number } }) => void
+  /** 视频 prepared 后上报真实宽高（第49轮，JS 据此调整容器比例） */
+  onMVVideoSize?: (e: { nativeEvent: { width: number, height: number } }) => void
   style?: any
 }
 
