@@ -1,8 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Animated, ScrollView, View, TouchableOpacity, Dimensions, PanResponder } from 'react-native'
+import { ScrollView, View, TouchableOpacity, Dimensions } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
+import SettingVolume from '@/screens/PlayDetail/components/SettingPopup/settings/SettingVolume'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -17,7 +18,6 @@ import { useI18n } from '@/lang'
 
 // Popup 的 bottom 容器 maxHeight 为 78%，还要留出标题栏高度，故面板取 70% 屏高
 const PANEL_HEIGHT = Math.round(Dimensions.get('window').height * 0.70)
-const ITEM_H = 44
 
 const formatTime = (time: number) => {
   let h = Math.trunc(time / 3600)
@@ -37,96 +37,60 @@ const PRESETS = [
   { label: '自定义', minutes: -1 },
 ] as const
 
-/** 数字滚轮（第47轮重写）：自研 PanResponder 实现，不再用 ScrollView。
- *  历史：ScrollView+snapToInterval 方案连续多轮翻车——初始 scrollTo 时机不稳导致
- *  「数字错位在两行之间」，且与弹窗容器的手势协商冲突导致「手指完全滑不动」。
- *  现在直接用 Animated translate + 手势计算，选中项永远精确对齐中间高亮框。 */
-const ITEM_COUNT_VISIBLE = 5
-const Wheel = ({ data, value, onChange }: {
-  data: number[], value: number, onChange: (v: number) => void
+/** 数字步进器（第49轮）：彻底替换滚轮方案。
+ *  历史：ScrollView 滚轮（错位+滑不动）→ 自研 PanResponder 滚轮（松手数字乱飞、
+ *  无法锁定，用户明确「解决不了就换方案」）。现在用 -/+ 步进：点按 ±1，
+ *  按住 400ms 后 80ms 连发，数值精确可控（对齐酷狗的确定感）。
+ *  音量版块（第49轮）：复用播放设置弹窗里的总音量组件。 */
+const Stepper = ({ label, value, max, onChange }: {
+  label: string, value: number, max: number, onChange: (v: number) => void
 }) => {
   const theme = useTheme()
-  // translateY = -(idx * ITEM_H)；items 容器 absolute top = ITEM_H*2（可视区第3行）
-  const translateY = useRef(new Animated.Value(0)).current
-  const idxRef = useRef(Math.max(0, data.indexOf(value)))
-  const [activeIdx, setActiveIdx] = useState(idxRef.current)
-  const dragBaseRef = useRef(0)
-  const velocityRef = useRef(0)
-  const lastMoveRef = useRef({ y: 0, t: 0 })
+  const valueRef = useRef(value)
+  valueRef.current = value
+  const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const repeatRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const clampIdx = (v: number) => Math.max(0, Math.min(data.length - 1, v))
-  // 惯性 + 松手吸附：按速度预估目标行再 snap
-  const settle = (finalY: number, vy: number) => {
-    const projected = finalY + vy * 120
-    const target = clampIdx(Math.round(-projected / ITEM_H))
-    idxRef.current = target
-    setActiveIdx(target)
-    Animated.spring(translateY, {
-      toValue: -target * ITEM_H,
-      speed: 26,
-      bounciness: 3,
-      useNativeDriver: true,
-    }).start()
-    const v = data[target]
-    if (v != null) onChange(v)
+  const stopRepeat = () => {
+    if (delayRef.current) { clearTimeout(delayRef.current); delayRef.current = null }
+    if (repeatRef.current) { clearInterval(repeatRef.current); repeatRef.current = null }
+  }
+  useEffect(() => stopRepeat, [])
+
+  const bump = (delta: number) => {
+    const next = Math.max(0, Math.min(max, valueRef.current + delta))
+    if (next != valueRef.current) onChange(next)
+  }
+  const startRepeat = (delta: number) => {
+    stopRepeat()
+    bump(delta)
+    delayRef.current = setTimeout(() => {
+      repeatRef.current = setInterval(() => bump(delta), 80)
+    }, 400)
   }
 
-  // 初次定位到当前值
-  useEffect(() => {
-    idxRef.current = Math.max(0, data.indexOf(value))
-    translateY.setValue(-idxRef.current * ITEM_H)
-    setActiveIdx(idxRef.current)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const panResponder = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 2,
-    onPanResponderGrant: () => {
-      translateY.stopAnimation(v => {
-        dragBaseRef.current = v
-        translateY.setValue(v)
-      })
-      lastMoveRef.current = { y: 0, t: Date.now() }
-      velocityRef.current = 0
-    },
-    onPanResponderMove: (_, g) => {
-      const y = dragBaseRef.current + g.dy
-      // 边界橡皮筋：越界拖动阻尼减半
-      const min = -(data.length - 1) * ITEM_H
-      const clamped = y > 0 ? y / 2 : (y < min ? min + (y - min) / 2 : y)
-      translateY.setValue(clamped)
-      const now = Date.now()
-      const dt = Math.max(1, now - lastMoveRef.current.t)
-      velocityRef.current = (g.dy - lastMoveRef.current.y) / dt * 1000
-      lastMoveRef.current = { y: g.dy, t: now }
-      const mid = clampIdx(Math.round(-clamped / ITEM_H))
-      if (mid != activeIdx) setActiveIdx(mid)
-    },
-    onPanResponderRelease: (_, g) => {
-      settle(dragBaseRef.current + g.dy, g.vy * 1000)
-    },
-    onPanResponderTerminationRequest: () => false,
-  })).current
-
-  const WINDOW_H = ITEM_H * ITEM_COUNT_VISIBLE
-
   return (
-    <View style={{ ...styles.wheel, height: WINDOW_H }}>
-      <Animated.View
-        style={{ position: 'absolute', left: 0, right: 0, top: ITEM_H * 2, transform: [{ translateY }] }}
-        {...panResponder.panHandlers}
-      >
-        {data.map((v, i) => (
-          <View key={v} style={styles.wheelItem}>
-            <Text size={i == activeIdx ? 20 : 15} color={i == activeIdx ? theme['c-primary'] : theme['c-font-label']}>
-              {`${v < 10 ? '0' : ''}${v}`}
-            </Text>
-          </View>
-        ))}
-      </Animated.View>
-      {/* 上下淡出效果由高亮框+字号对比承担（无渐变依赖） */}
-      <View pointerEvents="none" style={{ ...styles.wheelHighlight, borderColor: theme['c-primary-alpha-500'] }} />
+    <View style={{ ...styles.stepBox, borderColor: theme['c-border-background'] }}>
+      <Text size={30} color={theme['c-primary']} style={styles.stepValue}>{`${value < 10 ? '0' : ''}${value}`}</Text>
+      <Text size={12} color={theme['c-font-label']} style={styles.stepLabel}>{label}</Text>
+      <View style={styles.stepBtns}>
+        <TouchableOpacity
+          activeOpacity={0.6}
+          style={{ ...styles.stepBtn, borderColor: theme['c-500'] }}
+          onPressIn={() => startRepeat(-1)}
+          onPressOut={stopRepeat}
+        >
+          <Text size={18} color={theme['c-font']}>−</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.6}
+          style={{ ...styles.stepBtn, borderColor: theme['c-500'] }}
+          onPressIn={() => startRepeat(1)}
+          onPressOut={stopRepeat}
+        >
+          <Text size={18} color={theme['c-font']}>+</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   )
 }
@@ -249,7 +213,12 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
             </Text>
           </View>
 
-          {/* 内容区：档位 / 自定义滚轮 */}
+          {/* 总音量控制（第49轮）：与播放设置弹窗同款，固定在弹窗顶部不随内容滚动 */}
+          <View style={{ ...styles.volumeBlock, borderColor: theme['c-border-background'] }}>
+            <SettingVolume />
+          </View>
+
+          {/* 内容区：档位 / 自定义步进器 */}
           <View style={styles.content}>
             {mode == 'presets'
               ? (
@@ -278,11 +247,10 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
                 <View style={styles.customBlock}>
                   <Text size={13} color={theme['c-font']} style={styles.customTitle}>自定义时间</Text>
                   <View style={styles.wheelRow}>
-                    <Wheel data={HOURS} value={hour} onChange={setHour} />
-                    <Text size={12} color={theme['c-font-label']} style={styles.wheelUnit}>小时</Text>
-                    <Wheel data={MINUTES} value={minute} onChange={setMinute} />
-                    <Text size={12} color={theme['c-font-label']} style={styles.wheelUnit}>分钟</Text>
+                    <Stepper label="小时" value={hour} max={23} onChange={setHour} />
+                    <Stepper label="分钟" value={minute} max={59} onChange={setMinute} />
                   </View>
+                  <Text size={11} color={theme['c-font-label']} style={styles.stepHint}>点按 ±1，按住连加连减</Text>
                   <View style={styles.customActions}>
                     <TouchableOpacity activeOpacity={0.7} style={{ ...styles.ghostBtn, borderColor: theme['c-500'] }} onPress={() => setMode('presets')}>
                       <Text size={14} color={theme['c-font']}>返回</Text>
@@ -323,9 +291,6 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
     : null
 })
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i)
-const MINUTES = Array.from({ length: 60 }, (_, i) => i)
-
 const styles = createStyle({
   panel: {
     height: PANEL_HEIGHT,
@@ -346,6 +311,12 @@ const styles = createStyle({
     height: 7,
     borderRadius: 4,
     marginRight: 8,
+  },
+  volumeBlock: {
+    borderWidth: 1,
+    borderRadius: 12,
+    marginBottom: 6,
+    overflow: 'hidden',
   },
   content: {
     flex: 1,
@@ -381,12 +352,39 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 20,
   },
-  wheel: {
-    width: 72,
-    height: ITEM_H * 5,
-    overflow: 'hidden',
+  stepBox: {
+    width: 110,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+  },
+  stepValue: {
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  stepLabel: {
+    marginTop: 2,
+    marginBottom: 10,
+  },
+  stepBtns: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  stepBtn: {
+    width: 40,
+    height: 36,
+    borderWidth: 1,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepHint: {
+    textAlign: 'center',
+    marginTop: 10,
   },
   footerBar: {
     flexDirection: 'row',
@@ -401,24 +399,6 @@ const styles = createStyle({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-  },
-  wheelItem: {
-    height: ITEM_H,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  wheelHighlight: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: ITEM_H * 2,
-    height: ITEM_H,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-  },
-  wheelUnit: {
-    width: 32,
-    textAlign: 'left',
   },
   customActions: {
     flexDirection: 'row',
