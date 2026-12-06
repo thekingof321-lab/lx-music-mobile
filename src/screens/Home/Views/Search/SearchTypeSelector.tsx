@@ -14,6 +14,7 @@ const SEARCH_TYPE_LIST = [
   'singer',
   'album',
   'recognition',
+  'mv',
 ] as const
 
 export default () => {
