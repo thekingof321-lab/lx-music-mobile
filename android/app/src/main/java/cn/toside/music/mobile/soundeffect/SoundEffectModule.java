@@ -25,8 +25,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 音效模块：把 Android 系统级音效挂到 react-native-track-player 的音频会话上。
- * audioSessionId 由 RNTP LocalPlayback 推送到 SoundEffectBridge（不再反射 RNTP 内部类）；
- * 会话变化（换歌/音频设备切换）时自动用上次的参数重挂效果。
+ *
+ * 分类对齐洛雪桌面版：均衡器 / 环境混响音效 / 音调升降 / 3D 立体环绕。
+ * - Equalizer、BassBoost、Virtualizer、LoudnessEnhancer 是 insert 效果，按真实 session 创建；
+ * - PresetReverb 是 aux（辅助）效果，必须用 session 0 创建并 attach 到 ExoPlayer
+ *   （setAuxEffectInfo），否则只 setPreset 完全听不到变化；
+ * - 音调升降通过 ExoPlayer PlaybackParameters.pitch，也由 SoundEffectBridge 转发。
+ *
+ * 所有 insert 效果创建后保持 enabled=true，强度/增益平滑逼近目标值，避免拖动到 0 时
+ * setEnabled(false) 把效果从音频链骤然摘除产生爆破声。
  */
 public class SoundEffectModule extends ReactContextBaseJavaModule {
   private static final String TAG = "SoundEffectModule";
@@ -41,15 +48,24 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   private PresetReverb reverb;
   private LoudnessEnhancer loudness;
 
-  // 上次成功/尝试应用的参数，会话变化时重放
+  // 上次应用的参数，会话变化时重放
   private volatile WritableMap lastOptions;
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+  // 平滑过渡：目标值与当前值，避免拖到 0 产生 pop
+  private volatile int targetBass = 0;
+  private volatile int targetVirtual = 0;
+  private volatile int targetLoudness = 0;
+  private int currentBass = 0;
+  private int currentVirtual = 0;
+  private int currentLoudness = 0;
+  private volatile int virtualSpeed = 0;
+  private boolean rampRunning = false;
 
   public SoundEffectModule(ReactApplicationContext reactContext) {
     super(reactContext);
     this.context = reactContext;
     SoundEffectBridge.setListener(sessionId -> {
-      // 播放器音频会话变了：旧效果已随旧会话失效，用上次参数重挂
       WritableMap options = lastOptions;
       if (options != null) applyInternal(copy(options), null);
     });
@@ -72,25 +88,33 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     } else {
       dst.putArray("eqLevels", Arguments.createArray());
     }
-    dst.putInt("reverb", getInt(src, "reverb", PresetReverb.PRESET_NONE));
+    dst.putInt("reverb", getInt(src, "reverb", 0));
+    dst.putInt("reverbWet", getInt(src, "reverbWet", 90));
     dst.putInt("bass", getInt(src, "bass", 0));
     dst.putInt("virtual", getInt(src, "virtual", 0));
+    dst.putInt("virtualSpeed", getInt(src, "virtualSpeed", 0));
     dst.putInt("loudness", getInt(src, "loudness", 0));
+    dst.putInt("pitch", getInt(src, "pitch", 100));
     return dst;
   }
 
-  /** audioSessionId 由 RNTP LocalPlayback 初始化及会话变化时推送到 SoundEffectBridge */
   private int getSessionId() {
     return SoundEffectBridge.getAudioSessionId();
   }
 
   private void releaseAll() {
+    mainHandler.removeCallbacks(rampRunnable);
+    rampRunning = false;
+    virtualSpeed = 0;
     try { if (equalizer != null) { equalizer.release(); equalizer = null; } } catch (Exception ignored) {}
     try { if (bassBoost != null) { bassBoost.release(); bassBoost = null; } } catch (Exception ignored) {}
     try { if (virtualizer != null) { virtualizer.release(); virtualizer = null; } } catch (Exception ignored) {}
     try { if (reverb != null) { reverb.release(); reverb = null; } } catch (Exception ignored) {}
     try { if (loudness != null) { loudness.release(); loudness = null; } } catch (Exception ignored) {}
+    SoundEffectBridge.clearAuxEffect();
+    SoundEffectBridge.setPitch(1.0f);
     effectSession = -1;
+    currentBass = currentVirtual = currentLoudness = 0;
   }
 
   private boolean ensureEffects(int session) {
@@ -98,21 +122,21 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     if (effectSession == session && (equalizer != null || bassBoost != null || loudness != null)) return true;
     releaseAll();
     effectSession = session;
-    try { equalizer = new Equalizer(0, session); } catch (Exception e) { Log.w(TAG, "equalizer: " + e.getMessage()); }
-    try { bassBoost = new BassBoost(0, session); } catch (Exception e) { Log.w(TAG, "bass: " + e.getMessage()); }
-    try { virtualizer = new Virtualizer(0, session); } catch (Exception e) { Log.w(TAG, "virtual: " + e.getMessage()); }
-    try { reverb = new PresetReverb(0, session); } catch (Exception e) { Log.w(TAG, "reverb: " + e.getMessage()); }
-    try { loudness = new LoudnessEnhancer(session); } catch (Exception e) { Log.w(TAG, "loudness: " + e.getMessage()); }
-    // 设备一个效果都不支持时才算失败
+    try { equalizer = new Equalizer(0, session); equalizer.setEnabled(true); } catch (Exception e) { Log.w(TAG, "equalizer: " + e.getMessage()); }
+    try { bassBoost = new BassBoost(0, session); bassBoost.setEnabled(true); } catch (Exception e) { Log.w(TAG, "bass: " + e.getMessage()); }
+    try { virtualizer = new Virtualizer(0, session); virtualizer.setEnabled(true); } catch (Exception e) { Log.w(TAG, "virtual: " + e.getMessage()); }
+    // PresetReverb 是 aux 效果：必须用 session 0 创建，之后 attach 到播放器
+    try { reverb = new PresetReverb(0, 0); reverb.setEnabled(true); } catch (Exception e) { Log.w(TAG, "reverb: " + e.getMessage()); }
+    try { loudness = new LoudnessEnhancer(session); loudness.setEnabled(true); } catch (Exception e) { Log.w(TAG, "loudness: " + e.getMessage()); }
     return equalizer != null || bassBoost != null || virtualizer != null || reverb != null || loudness != null;
   }
 
   private static boolean getBool(ReadableMap map, String key, boolean def) {
-    return map.hasKey(key) ? map.getBoolean(key) : def;
+    return map.hasKey(key) && !map.isNull(key) ? map.getBoolean(key) : def;
   }
 
   private static int getInt(ReadableMap map, String key, int def) {
-    return map.hasKey(key) ? map.getInt(key) : def;
+    return map.hasKey(key) && !map.isNull(key) ? map.getInt(key) : def;
   }
 
   private static short clampShort(int v, int min, int max) {
@@ -125,7 +149,7 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     try {
       int session = getSessionId();
       if (!ensureEffects(session)) {
-        promise.reject("E_SESSION", "audio session not ready (bridge=" + SoundEffectBridge.getAudioSessionId() + ")");
+        promise.reject("E_SESSION", "audio session not ready (bridge=" + session + ")");
         return;
       }
       if (equalizer == null) {
@@ -150,7 +174,6 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /** 应用音效。options: enabled, eqLevels(整数数组，单位 mB), reverb, bass, virtual, loudness */
   @ReactMethod
   public void apply(ReadableMap options, Promise promise) {
     applyInternal(copy(options), promise);
@@ -158,7 +181,6 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
 
   private void applyInternal(WritableMap options, Promise promise) {
     if (!applying.compareAndSet(false, true)) {
-      // 上一次应用还在进行：排队到主线程重试一次
       mainHandler.postDelayed(() -> {
         WritableMap o = lastOptions != null ? lastOptions : options;
         if (promise != null) applyInternal(copy(o), promise);
@@ -177,45 +199,49 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
       lastOptions = options;
       int session = getSessionId();
       if (!ensureEffects(session)) {
-        if (promise != null) promise.reject("E_SESSION",
-          "audio session not ready (playing? bridge=" + SoundEffectBridge.getAudioSessionId() + ")");
+        if (promise != null) promise.reject("E_SESSION", "audio session not ready (bridge=" + session + ")");
         return;
       }
+
+      // 均衡器：拖条值 mB（设备 range 通常 ±1500）
       if (equalizer != null) {
         short count = equalizer.getNumberOfBands();
         short[] range = equalizer.getBandLevelRange();
-        ReadableArray levels = (options.hasKey("eqLevels") && !options.isNull("eqLevels"))
-          ? options.getArray("eqLevels") : null;
+        ReadableArray levels = (options.hasKey("eqLevels") && !options.isNull("eqLevels")) ? options.getArray("eqLevels") : null;
         for (short i = 0; i < count; i++) {
           int level = 0;
           if (levels != null && i < levels.size()) level = levels.getInt(i);
           equalizer.setBandLevel(i, clampShort(level, range[0], range[1]));
         }
-        equalizer.setEnabled(true);
       }
 
-      if (bassBoost != null) {
-        // 滑条值 0-100 → setStrength 实际范围 0-1000
-        int bass = getInt(options, "bass", 0);
-        bassBoost.setStrength(clampShort(bass * 10, 0, 1000));
-        bassBoost.setEnabled(bass > 0);
-      }
-      if (virtualizer != null) {
-        int virtual = getInt(options, "virtual", 0);
-        virtualizer.setStrength(clampShort(virtual * 10, 0, 1000));
-        virtualizer.setEnabled(virtual > 0);
-      }
+      // 环境混响：aux 挂载到 ExoPlayer，wet 控制发送电平（0~1）
+      int reverbPreset = getInt(options, "reverb", 0);
+      int reverbWet = Math.max(0, Math.min(100, getInt(options, "reverbWet", 90)));
       if (reverb != null) {
-        int preset = getInt(options, "reverb", PresetReverb.PRESET_NONE);
-        reverb.setPreset((short) Math.max(0, Math.min(6, preset)));
-        reverb.setEnabled(preset > 0);
+        try {
+          reverb.setPreset((short) Math.max(0, Math.min(6, reverbPreset)));
+          if (reverbPreset > 0) {
+            SoundEffectBridge.setAuxEffect(reverb.getId(), reverbWet / 100f);
+          } else {
+            SoundEffectBridge.clearAuxEffect();
+          }
+        } catch (Exception e) {
+          Log.w(TAG, "reverb preset: " + e.getMessage());
+        }
       }
-      if (loudness != null) {
-        // 0-100 → 0-3000 mB（0-30 dB）
-        int gain = getInt(options, "loudness", 0);
-        loudness.setTargetGain(Math.max(0, Math.min(3000, gain * 30)));
-        loudness.setEnabled(gain > 0);
-      }
+
+      // 音调升降：100 = 1.00x，范围 50~200 → 0.5~2.0
+      int pitch = Math.max(50, Math.min(200, getInt(options, "pitch", 100)));
+      SoundEffectBridge.setPitch(pitch / 100f);
+
+      // 强度类效果：只更新目标值，由 ramp 循环平滑逼近，杜绝拖动到 0 的爆破声
+      targetBass = Math.max(0, Math.min(100, getInt(options, "bass", 0)));
+      targetVirtual = Math.max(0, Math.min(100, getInt(options, "virtual", 0)));
+      targetLoudness = Math.max(0, Math.min(100, getInt(options, "loudness", 0)));
+      virtualSpeed = Math.max(0, Math.min(100, getInt(options, "virtualSpeed", 0)));
+      startRamp();
+
       if (promise != null) promise.resolve(true);
     } catch (Exception e) {
       Log.w(TAG, "apply: " + e.getMessage());
@@ -223,6 +249,58 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     } finally {
       applying.set(false);
     }
+  }
+
+  /** 每 16ms 向目标值逼近一帧；环绕速度>0 时叠加轻微摆动，制造 3D 运动感 */
+  private void startRamp() {
+    if (rampRunning) return;
+    rampRunning = true;
+    mainHandler.post(rampRunnable);
+  }
+
+  private final Runnable rampRunnable = new Runnable() {
+    private int phase = 0;
+    @Override
+    public void run() {
+      boolean more = approach(currentBass, targetBass) != 0
+        || approach(currentVirtual, targetVirtual) != 0
+        || approach(currentLoudness, targetLoudness) != 0;
+      // 逼近一步（返回新值）
+      int nb = step(currentBass, targetBass);
+      int nv = step(currentVirtual, targetVirtual);
+      int nl = step(currentLoudness, targetLoudness);
+      currentBass = nb;
+      currentVirtual = nv;
+      currentLoudness = nl;
+
+      int appliedVirtual = nv;
+      if (virtualSpeed > 0 && nv > 0) {
+        // 环绕速度 → 摆动频率；摆动幅度随速度增大（最大 ±35%）
+        phase += 4 + virtualSpeed / 4;
+        double wave = Math.sin(phase * Math.PI / 180.0);
+        appliedVirtual = Math.max(0, Math.min(100, (int) Math.round(nv * (1 - 0.35 * (virtualSpeed / 100f) * (0.5 - 0.5 * wave)))));
+      }
+      try {
+        if (bassBoost != null) bassBoost.setStrength(clampShort(currentBass * 10, 0, 1000));
+        if (virtualizer != null) virtualizer.setStrength(clampShort(appliedVirtual * 10, 0, 1000));
+        if (loudness != null) loudness.setTargetGain(Math.max(0, Math.min(3000, currentLoudness * 30)));
+      } catch (Exception ignored) { }
+
+      boolean swinging = virtualSpeed > 0 && targetVirtual > 0;
+      if (more || swinging) mainHandler.postDelayed(this, 16);
+      else rampRunning = false;
+    }
+  };
+
+  private static int approach(int current, int target) {
+    return current == target ? 0 : 1;
+  }
+
+  private static int step(int current, int target) {
+    if (current == target) return current;
+    int diff = target - current;
+    int delta = Math.max(1, Math.abs(diff) / 4);
+    return current + (diff > 0 ? Math.min(delta, diff) : -Math.min(delta, -diff));
   }
 
   @ReactMethod
