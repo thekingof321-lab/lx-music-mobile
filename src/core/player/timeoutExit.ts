@@ -3,8 +3,21 @@ import BackgroundTimer from 'react-native-background-timer'
 import { exitApp } from '@/core/common'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
+import { toast } from '@/utils/tools'
 
 type Hook = (time: number, isPlayedStop: boolean) => void
+
+/** 定时到达后的统一处理：勾选「关闭软件」则退出，否则只停止播放 */
+export const handleTimeoutReached = () => {
+  global.lx.isPlayedStop = false
+  // 无论是否关闭软件，先停播；避免后台 destroyPlayer 挂起时还在继续播放
+  void import('@/core/player/player').then(({ pause }) => { void pause() })
+  if (settingState.setting['player.timeoutExitCloseApp']) {
+    exitApp('Timeout Exit')
+  } else {
+    toast(global.i18n.t('timeout_exit_tip_done'))
+  }
+}
 
 const timeoutTools = {
   bgTimeout: null as number | null,
@@ -17,7 +30,7 @@ const timeoutTools = {
       global.lx.isPlayedStop = true
       this.callHooks()
     } else {
-      exitApp('Timeout Exit')
+      handleTimeoutReached()
     }
   },
   getTime() {
@@ -32,7 +45,7 @@ const timeoutTools = {
   clearTimeout() {
     if (!this.bgTimeout) return
     BackgroundTimer.clearTimeout(this.bgTimeout)
-    clearInterval(this.timeout!)
+    clearInterval(this.timeout! as unknown as number)
     this.bgTimeout = null
     this.timeout = null
     this.time = -1
