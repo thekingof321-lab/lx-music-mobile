@@ -14,6 +14,7 @@ import { createStyle } from '@/utils/tools'
 import { useWindowSize } from '@/utils/hooks'
 import { BTN_WIDTH } from './MoreBtn/Btn'
 import { useMemo } from 'react'
+import SettingVolume from '@/screens/PlayDetail/components/SettingPopup/settings/SettingVolume'
 
 const PrevBtn = ({ size }: { size: number }) => {
   const theme = useTheme()
@@ -86,6 +87,10 @@ const MVBtn = ({ size }: { size: number }) => {
         ? (
             <Popup ref={popupRef} title="" onPullClose={hide}>
               <View style={styles.mvCard}>
+                {/* 总音量（第50轮挪位）：与 MV 同属一个版块，放在 MV 入口上方 */}
+                <View style={styles.mvVolume}>
+                  <SettingVolume />
+                </View>
                 <TouchableOpacity style={styles.mvItem} activeOpacity={0.7} onPress={handleOpenMV}>
                   <View style={{ ...styles.mvBadge, backgroundColor: theme['c-primary'] }}>
                     <Text size={15} color="#FFFFFF" style={styles.mvBadgeText}>MV</Text>
@@ -182,11 +187,16 @@ const styles = createStyle({
     borderRadius: 3,
   },
   mvCard: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 14,
     paddingTop: 16,
     paddingBottom: 30,
+  },
+  mvVolume: {
+    width: '100%',
+    paddingHorizontal: 24,
   },
   mvItem: {
     alignItems: 'center',
