@@ -64,6 +64,14 @@ export interface MVItem {
   pic: string
 }
 
+/** B站封面常返回 "//i1.hdslb.com/..." 协议相对地址（第46轮修复：缩略图全空白的根因），
+ *  RN Image 需要完整 https URL。hdslb CDN 实测不校验 Referer，可直接加载。 */
+const normalizePic = (pic: string): string => {
+  const p = String(pic ?? '')
+  if (p.startsWith('//')) return `https:${p}`
+  return p.replace(/^http:\/\//, 'https://')
+}
+
 /** B站搜索 MV（关键词 = 歌名 + 歌手），返回视频列表 */
 export const searchMv = async(keyword: string): Promise<MVItem[]> => {
   const query = await encWbiQuery({ search_type: 'video', keyword: keyword.slice(0, 60), page: 1 })
@@ -78,7 +86,7 @@ export const searchMv = async(keyword: string): Promise<MVItem[]> => {
       title: String(r.title ?? '').replace(/<[^>]+>/g, ''),
       author: String(r.author ?? ''),
       duration: String(r.duration ?? ''),
-      pic: String(r.pic ?? '').replace(/^http:/, 'https:'),
+      pic: normalizePic(r.pic),
     }))
     .slice(0, 30)
 }
@@ -98,5 +106,5 @@ export const getMvPlayUrl = async(bvid: string): Promise<string> => {
   const j2 = await res2.json()
   const url: string | undefined = j2?.data?.durl?.[0]?.url ?? j2?.data?.dash?.video?.[0]?.baseUrl
   if (!url) throw new Error('未取得视频播放地址')
-  return url.replace(/^http:/, 'https:')
+  return normalizePic(url)
 }
