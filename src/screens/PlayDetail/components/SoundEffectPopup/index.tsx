@@ -6,6 +6,7 @@ import { Icon } from '@/components/common/Icon'
 import Slider from '@/components/common/Slider'
 import ButtonPrimary from '@/components/common/ButtonPrimary'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
+import SettingVolume from '@/screens/PlayDetail/components/SettingPopup/settings/SettingVolume'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { createStyle } from '@/utils/tools'
@@ -193,6 +194,11 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
             <View style={styles.enableRow}>
               <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效（均衡器 / 混响 / 音调 / 环绕）" />
             </View>
+
+            {/* 总音量控制（第49轮）：与播放设置弹窗同款，放在最顶部 */}
+            <Section title="总音量">
+              <SettingVolume />
+            </Section>
 
             <Section title="均衡器" right={<SmallBtn label="重置" onPress={handleResetEq} />}>
               <View style={styles.chips}>
