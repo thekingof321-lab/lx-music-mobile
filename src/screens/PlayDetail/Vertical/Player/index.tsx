@@ -9,10 +9,10 @@ import { createStyle } from '@/utils/tools'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 
 
-export default memo(() => {
+export default memo(({ onSwipeDown }: { onSwipeDown?: () => void }) => {
   return (
     <View style={styles.container} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}>
-      <PlayInfo />
+      <PlayInfo onSwipeDown={onSwipeDown} />
       <ControlBtn />
       <MoreBtn />
     </View>
