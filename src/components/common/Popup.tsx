@@ -1,5 +1,5 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState, useEffect, createContext, useContext, useCallback } from 'react'
-import { Animated, View, TouchableOpacity } from 'react-native'
+import { forwardRef, useImperativeHandle, useMemo, useRef, useEffect, createContext, useContext, useCallback } from 'react'
+import { Animated, View, TouchableOpacity, PanResponder } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
 import { Icon } from '@/components/common/Icon'
@@ -63,18 +63,21 @@ export interface PopupType {
   setVisible: (visible: boolean) => void
 }
 
-/** 弹窗内部滚动容器专用：把主 ScrollView/FlatList 的滚动状态汇报给下拉关闭逻辑。
- *  用法：const sc = usePopupScroll()
- *  <ScrollView scrollEnabled={sc.enabled} onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll} /> */
+/** 弹窗内部滚动容器专用：把主 ScrollView/FlatList 的滚动偏移汇报给下拉关闭逻辑，
+ *  并允许特殊区域（如定时滚轮）声明「不要在这里激活下拉关闭」。
+ *  用法：
+ *  <ScrollView onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll} />
+ *  滚轮等区域：useEffect(() => { sc.setLock(true); return () => sc.setLock(false) }, []) */
 export const PopupScrollCtx = createContext<{
-  enabled: boolean
   onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) => void
+  setLock: (locked: boolean) => void
   reset: () => void
-}>({ enabled: true, onScroll: () => {}, reset: () => {} })
+}>({ onScroll: () => {}, setLock: () => {}, reset: () => {} })
 
 export const usePopupScroll = () => useContext(PopupScrollCtx)
 
-const CLOSE_Y_THRESHOLD = 150
+const CLOSE_Y_THRESHOLD = 130
+const SCROLL_IDLE_MS = 260
 
 export default forwardRef<PopupType, PopupProps>(({
   onHide = () => {},
@@ -92,83 +95,94 @@ export default forwardRef<PopupType, PopupProps>(({
 
   const modalRef = useRef<ModalType>(null)
 
-  // ===== 下拉关闭 =====
-  const [scrollOn, setScrollOn] = useState(true)
-  const scrollOnRef = useRef(true)
-  const neverScrolledRef = useRef(true)
+  // ===== 下拉关闭（第44轮重做）=====
+  // 内容区滚动偏移：主滚动容器通过 ctx.onScroll 汇报。偏移 <= 2（即滚动到顶/无滚动内容）时，
+  // 向下的手势才会激活「跟手下拉关闭」；列表在中间位置滑动时完全不参与，正常滚动。
+  // 滚轮等自身需要滚动的区域通过 ctx.setLock 声明排除。
+  const offsetRef = useRef(0)
+  const lastScrollAtRef = useRef(0)
+  const lockCountRef = useRef(0)
+  const pullingRef = useRef(false)
   const startPageYRef = useRef(0)
   const dyRef = useRef(0)
   const moveCountRef = useRef(0)
-  const pullingRef = useRef(false)
   const translateY = useRef(new Animated.Value(0)).current
 
   const handleScroll = useCallback((e: { nativeEvent: { contentOffset: { y: number } } }) => {
-    const y = e?.nativeEvent?.contentOffset?.y ?? 0
-    neverScrolledRef.current = false
-    const on = y > 2
-    scrollOnRef.current = on
-    setScrollOn(on)
+    const y = e?.nativeEvent?.contentOffset?.y
+    if (typeof y == 'number') offsetRef.current = y
+    lastScrollAtRef.current = Date.now()
+  }, [])
+
+  const setLock = useCallback((locked: boolean) => {
+    lockCountRef.current = Math.max(0, lockCountRef.current + (locked ? 1 : -1))
   }, [])
 
   const resetScroll = useCallback(() => {
-    neverScrolledRef.current = true
-    scrollOnRef.current = true
-    setScrollOn(true)
+    offsetRef.current = 0
+    lastScrollAtRef.current = 0
   }, [])
 
-  const scrollCtx = useMemo(() => ({ enabled: scrollOn, onScroll: handleScroll, reset: resetScroll }), [scrollOn, handleScroll, resetScroll])
+  const scrollCtx = useMemo(() => ({ onScroll: handleScroll, setLock, reset: resetScroll }), [handleScroll, setLock, resetScroll])
 
-  // 内容允许关闭：在顶部（或从未滚动过）→ 下拉手势由面板本身处理。
-  // modalView 是 start responder：空白区的 move、以及滚到顶被禁用的 ScrollView 区域的 move 都会到这里。
-  const canPullDown = () => onPullClose != null && !pullingRef.current && (!scrollOnRef.current || neverScrolledRef.current)
-
-  const handleGrant = (e: { nativeEvent: { pageY: number } }) => {
-    pullingRef.current = canPullDown()
-    startPageYRef.current = e?.nativeEvent?.pageY ?? 0
-    dyRef.current = 0
-    moveCountRef.current = 0
+  const canPullDown = () => {
+    if (onPullClose == null || pullingRef.current) return false
+    if (lockCountRef.current > 0) return false
+    if (Date.now() - lastScrollAtRef.current < SCROLL_IDLE_MS) return false
+    return offsetRef.current <= 2
   }
 
-  const handleMove = (e: { nativeEvent: { pageY: number } }) => {
-    if (!onPullClose || !pullingRef.current) return
-    const dy = (e?.nativeEvent?.pageY ?? 0) - startPageYRef.current
-    moveCountRef.current++
-    // 面板上滑（想滚内容）且此前未滚动：恢复内部滚动并放弃本次下拉
-    if (dy < -24 && dyRef.current < 1) {
-      pullingRef.current = false
-      translateY.setValue(0)
-      return
-    }
-    dyRef.current = Math.max(0, dy)
-    if (dy > 0) translateY.setValue(dy)
-  }
-
-  const handleRelease = () => {
-    if (!onPullClose || !pullingRef.current) return
-    pullingRef.current = false
-    const dy = dyRef.current
-    if (dy > CLOSE_Y_THRESHOLD || (dy > 70 && moveCountRef.current < 8)) {
-      Animated.timing(translateY, { toValue: 900, duration: 170, useNativeDriver: true }).start(({ finished }) => {
+  // 注意：不要用 onStartShouldSetResponder={() => true}——它会在 grant 阶段抢占整个面板，
+  // 导致面板内的按钮点击被吞、滚轮/滑条无法操作（第43轮弹窗按钮不灵的根因）。
+  // 这里只在「内容处于顶部且出现向下位移」的 move 阶段竞争 responder。
+  const panResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => {
+      return canPullDown() && g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2
+    },
+    onPanResponderGrant: (e, _g) => {
+      pullingRef.current = true
+      startPageYRef.current = e.nativeEvent.pageY
+      dyRef.current = 0
+      moveCountRef.current = 0
+    },
+    onPanResponderMove: (_, g) => {
+      if (!pullingRef.current) return
+      const dy = g.dy
+      moveCountRef.current++
+      // 拉低后改为上滑（想滚内容）：放弃本次下拉并复位，让 ScrollView 接管
+      if (dy < -20 && dyRef.current < 1) {
+        pullingRef.current = false
         translateY.setValue(0)
-        if (finished) onPullClose()
-      })
-    } else {
+        return
+      }
+      dyRef.current = Math.max(0, dy)
+      if (dy > 0) translateY.setValue(dy)
+    },
+    onPanResponderRelease: () => {
+      if (!pullingRef.current) return
+      pullingRef.current = false
+      const dy = dyRef.current
+      if (dy > CLOSE_Y_THRESHOLD || (dy > 60 && moveCountRef.current < 8)) {
+        Animated.timing(translateY, { toValue: 900, duration: 170, useNativeDriver: true }).start(({ finished }) => {
+          translateY.setValue(0)
+          if (finished) onPullClose?.()
+        })
+      } else {
+        Animated.spring(translateY, { toValue: 0, speed: 24, bounciness: 4, useNativeDriver: true }).start()
+      }
+    },
+    onPanResponderTerminate: () => {
+      pullingRef.current = false
+      dyRef.current = 0
       Animated.spring(translateY, { toValue: 0, speed: 24, bounciness: 4, useNativeDriver: true }).start()
-    }
-  }
-
-  const handleTerminate = () => {
-    pullingRef.current = false
-    dyRef.current = 0
-    Animated.spring(translateY, { toValue: 0, speed: 24, bounciness: 4, useNativeDriver: true }).start()
-  }
+    },
+  })).current
 
   useImperativeHandle(ref, () => ({
     setVisible(visible: boolean) {
       if (visible) {
-        neverScrolledRef.current = true
-        scrollOnRef.current = true
-        setScrollOn(true)
+        offsetRef.current = 0
+        lastScrollAtRef.current = 0
         translateY.setValue(0)
         pullingRef.current = false
       }
@@ -268,11 +282,7 @@ export default forwardRef<PopupType, PopupProps>(({
         <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
           <Animated.View
             style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'], transform: [{ translateY }] }}
-            onStartShouldSetResponder={() => true}
-            onResponderGrant={handleGrant}
-            onResponderMove={handleMove}
-            onResponderRelease={handleRelease}
-            onResponderTerminate={handleTerminate}
+            {...panResponder.panHandlers}
           >
             <View style={styles.header}>
               <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
