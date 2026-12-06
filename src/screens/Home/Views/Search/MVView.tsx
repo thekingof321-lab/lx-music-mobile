@@ -3,12 +3,17 @@ import { Image, ScrollView, TouchableOpacity, View, Dimensions } from 'react-nat
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
+import Slider from '@/components/common/Slider'
 import { createStyle, toast } from '@/utils/tools'
+import { formatPlayTime } from '@/utils/common'
 import { searchMv, getMvPlayUrl, type MVItem } from '@/core/mv'
 import MVPlayerView from '@/components/MVPlayerView'
+import { suspendMusicForMV, resumeMusicAfterMV } from '@/core/mvPlayer'
 
 export interface MVViewType {
   search: (text: string) => void
+  /** 停止 MV 播放（页面卸载兜底，原生侧自动暂停保进度） */
+  stop: () => void
 }
 
 const WIN_W = Dimensions.get('window').width
@@ -21,6 +26,11 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
   const [list, setList] = useState<MVItem[]>([])
   const [playing, setPlaying] = useState<{ item: MVItem, url: string } | null>(null)
   const [resolving, setResolving] = useState(false)
+  // 播放控制（第46轮）
+  const [paused, setPaused] = useState(false)
+  const [seekMs, setSeekMs] = useState(-1)
+  const [progress, setProgress] = useState({ position: 0, duration: 0 })
+  const slidingRef = useRef(false)
   const searchSeqRef = useRef(0)
 
   const doSearch = useCallback(async(text: string) => {
@@ -44,16 +54,26 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
     }
   }, [])
 
-  useImperativeHandle(ref, () => ({
-    search: (text: string) => { void doSearch(text) },
-  }), [doSearch])
+  /** 关闭 MV 播放器：停止播放并恢复被暂停的歌曲 */
+  const closePlayer = useCallback(() => {
+    setPlaying(null)
+    setPaused(false)
+    setSeekMs(-1)
+    setProgress({ position: 0, duration: 0 })
+    resumeMusicAfterMV()
+  }, [])
 
   const handlePlay = useCallback(async(item: MVItem) => {
     if (resolving) return
     setResolving(true)
     try {
       const url = await getMvPlayUrl(item.bvid)
+      // 歌曲互斥：播 MV 前自动暂停歌曲（换 MV 时不重复恢复/暂停）
+      suspendMusicForMV()
       setPlaying({ item, url })
+      setPaused(false)
+      setSeekMs(-1)
+      setProgress({ position: 0, duration: 0 })
     } catch (err) {
       toast(`MV 播放失败：${(err as Error).message ?? err}`)
     } finally {
@@ -61,13 +81,44 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
     }
   }, [resolving])
 
-  useEffect(() => () => { searchSeqRef.current++ }, [])
+  useImperativeHandle(ref, () => ({
+    search: (text: string) => { void doSearch(text) },
+    stop: () => { closePlayer() },
+  }), [doSearch, closePlayer])
 
   // 详情页入口：带关键词进入时自动搜索
   useEffect(() => {
     if (props.initialKeyword) void doSearch(props.initialKeyword)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.initialKeyword])
+
+  // 切换首页 tab（搜索 → 刷歌等）时自动暂停 MV；切回不自动播放，进度保留（第46轮）
+  useEffect(() => {
+    const handleNavIdUpdate = (id: string) => {
+      if (id != 'nav_search') setPaused(true)
+    }
+    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
+    return () => {
+      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
+    }
+  }, [])
+
+  // 卸载兜底：MV 还在播时组件被移除（如进入设置页），停 MV 并恢复歌曲
+  useEffect(() => () => {
+    searchSeqRef.current++
+    resumeMusicAfterMV()
+  }, [])
+
+  const handleTogglePlay = useCallback(() => {
+    setPaused(p => !p)
+  }, [])
+
+  const handleSlidingComplete = useCallback((value: number) => {
+    slidingRef.current = false
+    const ms = Math.round(value * 1000)
+    setSeekMs(ms)
+    setProgress(p => ({ ...p, position: ms }))
+  }, [])
 
   return (
     <View style={styles.container}>
@@ -76,10 +127,40 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
         playing
           ? (
               <View>
-                <MVPlayerView url={playing.url} style={{ ...styles.player, backgroundColor: '#000' }} />
+                <MVPlayerView
+                  url={playing.url}
+                  paused={paused}
+                  seekMs={seekMs}
+                  onMVProgress={(e) => {
+                    if (slidingRef.current) return
+                    const { position, duration } = e.nativeEvent
+                    setProgress(p => (duration > 0 || p.duration == 0) ? { position, duration: duration || p.duration } : p)
+                  }}
+                  style={{ ...styles.player, backgroundColor: '#000' }}
+                />
                 <View style={{ ...styles.playingInfo, backgroundColor: theme['c-primary-background-active'] }}>
-                  <Text size={12} numberOfLines={1} color={theme['c-font']}>{playing.item.title}</Text>
-                  <Text size={11} numberOfLines={1} color={theme['c-font-label']}>{`${playing.item.author} · ${playing.item.duration}`}</Text>
+                  <View style={styles.playingTexts}>
+                    <Text size={12} numberOfLines={1} color={theme['c-font']}>{playing.item.title}</Text>
+                    <Text size={11} numberOfLines={1} color={theme['c-font-label']}>{`${playing.item.author} · ${playing.item.duration}`}</Text>
+                  </View>
+                  <TouchableOpacity style={styles.closeBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={closePlayer}>
+                    <Icon name="close" size={14} color={theme['c-font-label']} />
+                  </TouchableOpacity>
+                </View>
+                {/* 控制条：暂停/播放 + 可拖动进度（第46轮） */}
+                <View style={{ ...styles.controls, backgroundColor: theme['c-primary-background-active'] }}>
+                  <TouchableOpacity style={styles.playToggle} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={handleTogglePlay}>
+                    <Icon name={paused ? 'play' : 'pause'} size={18} color={theme['c-font']} />
+                  </TouchableOpacity>
+                  <Text size={10} color={theme['c-font-label']} style={styles.timeText}>{formatPlayTime(Math.round(progress.position / 1000))}</Text>
+                  <Slider
+                    value={Math.min(progress.position, Math.max(progress.duration, 1))}
+                    minimumValue={0}
+                    maximumValue={Math.max(progress.duration, 1)}
+                    onSlidingStart={() => { slidingRef.current = true }}
+                    onSlidingComplete={handleSlidingComplete}
+                  />
+                  <Text size={10} color={theme['c-font-label']} style={styles.timeText}>{formatPlayTime(Math.round(progress.duration / 1000))}</Text>
                 </View>
               </View>
             )
@@ -125,9 +206,38 @@ const styles = createStyle({
     aspectRatio: 16 / 9,
   },
   playingInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingVertical: 6,
     paddingHorizontal: 12,
+    gap: 8,
+  },
+  playingTexts: {
+    flex: 1,
     gap: 2,
+  },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingBottom: 2,
+    gap: 8,
+  },
+  playToggle: {
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timeText: {
+    minWidth: 34,
+    textAlign: 'center',
   },
   list: {
     flex: 1,
