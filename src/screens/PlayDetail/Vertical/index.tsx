@@ -49,54 +49,25 @@ export default memo(({ componentId }: { componentId: string }) => {
   const popDownRef = useRef(() => {
     void popDownInstant(componentIdRef.current)
   }).current
-  // 方向锁定（第44轮）：一次触摸只判定一次方向——先出现上下位移就锁定纵向（整段手势不再放给
-  // PagerView），先出现左右位移就锁定横向。锁定纵向后临时关闭 PagerView 的 scrollEnabled，
-  // 否则 PagerView 的原生拦截会把 JS responder terminate 掉（表现为页面颤抖一下就拉不动，
-  // 且下滑中手指左右移动还能切歌词页）。
-  const axisLockedRef = useRef<'none' | 'v' | 'h'>('none')
-  const verticalClaimRef = useRef(false)
-  const [pagerEnabled, setPagerEnabled] = useState(true)
-
-  const canPullHere = (g: { dy: number, dx: number, y0: number }) => {
-    const winHeight = windowSizeTools.getSize().height
-    const inBottomBar = g.y0 > winHeight * 0.72
-    return pageIndexRef.current == 0 || inBottomBar
-  }
-
+  // 回撤第44轮的 axisLock/PagerView联动（用户反馈手感变差，恢复第43轮版本）
   const panResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => {
+      // 有弹窗打开时（如音效/定时/播放器设置）绝不抢，避免弹窗内滚动手势被吃掉
       if (isAnyPopupOpen()) return false
-      const absY = Math.abs(g.dy)
-      const absX = Math.abs(g.dx)
-      if (absY < 4 && absX < 4) return false
-      if (axisLockedRef.current == 'v') return verticalClaimRef.current
-      if (axisLockedRef.current == 'h') return false
-      // 起手方向判定：阈值 4，先到 4px 的轴锁定整个手势周期
-      if (absY > absX) {
-        axisLockedRef.current = 'v'
-        // 只处理向下；向上（歌词滚动等）放行
-        if (g.dy > 0 && canPullHere(g)) {
-          verticalClaimRef.current = true
-          setPagerEnabled(false)
-          return true
-        }
-        verticalClaimRef.current = false
-        return false
-      }
-      axisLockedRef.current = 'h'
-      return false
+      const isDown = g.dy > 6 && g.dy > Math.abs(g.dx)
+      if (!isDown) return false
+      const winHeight = windowSizeTools.getSize().height
+      const inBottomBar = g.y0 > winHeight * 0.72
+      // 封面页整块区域可下滑；歌词页仅底部控制区可下滑（歌词区上下滑归歌词滚动）
+      return pageIndexRef.current == 0 || inBottomBar
     },
     onPanResponderGrant: () => {
       translateY.setValue(0)
     },
     onPanResponderMove: (_, g) => {
-      // 已锁定纵向：手势期间无论手指怎么左右晃动，都只跟手向下
       if (g.dy > 0) translateY.setValue(g.dy)
     },
     onPanResponderRelease: (_, g) => {
-      axisLockedRef.current = 'none'
-      verticalClaimRef.current = false
-      setPagerEnabled(true)
       const winHeight = windowSizeTools.getSize().height
       const fast = g.vy > 0.9
       if (fast || g.dy > winHeight * 0.3) {
@@ -111,9 +82,6 @@ export default memo(({ componentId }: { componentId: string }) => {
       }
     },
     onPanResponderTerminate: () => {
-      axisLockedRef.current = 'none'
-      verticalClaimRef.current = false
-      setPagerEnabled(true)
       Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
     },
   })).current
@@ -165,7 +133,6 @@ export default memo(({ componentId }: { componentId: string }) => {
       <View style={styles.container}>
         <PagerView
           onPageSelected={onPageSelected}
-          scrollEnabled={pagerEnabled}
           // onPageScrollStateChanged={onPageScrollStateChanged}
           style={styles.pagerView}
         >
