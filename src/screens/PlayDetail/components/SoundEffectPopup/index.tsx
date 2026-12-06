@@ -187,8 +187,8 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
   return visible
     ? (
       <Popup ref={popupRef} title="音效设置" onPullClose={() => popupRef.current?.setVisible(false)}>
-        <ScrollView scrollEnabled={sc.enabled} onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll} showsVerticalScrollIndicator={false}>
-          <View onStartShouldSetResponder={() => true}>
+        <ScrollView onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll} showsVerticalScrollIndicator={false}>
+          <>
             <View style={styles.enableRow}>
               <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效（均衡器 / 混响 / 音调 / 环绕）" />
             </View>
@@ -265,7 +265,7 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
             <View style={styles.footer}>
               <ButtonPrimary size={16} style={styles.resetBtn} onPress={handleResetAll}>重置全部音效</ButtonPrimary>
             </View>
-          </View>
+          </>
         </ScrollView>
       </Popup>
       )
