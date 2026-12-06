@@ -22,7 +22,10 @@ const PlayTimeMax = memo(({ timeStr }: { timeStr: string }) => {
   return <Text color={theme['c-500']}>{timeStr}</Text>
 })
 
-export default ({ onSwipeDown }: { onSwipeDown?: () => void }) => {
+export default ({ onVerticalDrag, onVerticalEnd }: {
+  onVerticalDrag?: (dy: number) => void
+  onVerticalEnd?: (dy: number, vy: number) => void
+}) => {
   const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress()
   const buffered = useBufferProgress()
 
@@ -30,7 +33,7 @@ export default ({ onSwipeDown }: { onSwipeDown?: () => void }) => {
 
   return (
     <>
-      <View style={styles.progress}><Progress progress={progress} duration={maxPlayTime} buffered={buffered} onSwipeDown={onSwipeDown} /></View>
+      <View style={styles.progress}><Progress progress={progress} duration={maxPlayTime} buffered={buffered} onVerticalDrag={onVerticalDrag} onVerticalEnd={onVerticalEnd} /></View>
       <View style={styles.info}>
         <PlayTimeCurrent timeStr={nowPlayTimeStr} />
         <View style={styles.status} >
