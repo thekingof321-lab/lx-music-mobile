@@ -10,6 +10,7 @@ import Pic from './Pic'
 import Lyric from './Lyric'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import { popDownInstant } from '@/navigation'
+import PlayModeHintOverlay from '../components/PlayModeHintOverlay'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { createStyle } from '@/utils/tools'
 import { windowSizeTools } from '@/utils/windowSizeTools'
@@ -33,19 +34,37 @@ const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
 export default memo(({ componentId }: { componentId: string }) => {
   // const theme = useTheme()
   const [pageIndex, setPageIndex] = useState(0)
+  const pageIndexRef = useRef(0)
   const showLyricRef = useRef(false)
   const componentIdRef = useRef(componentId)
   componentIdRef.current = componentId
 
   // 下滑返回（卡片式跟手）：按住页面向下滑，页面跟着手位移；
   // 快滑/拖过 30% 高度松手 → 页面滑出屏幕返回上一页；慢滑小位移 → 弹回原位。
-  // 非 capture：歌词列表的上下滚动、PagerView 的左右滑动优先，不会互相干扰
+  // 用 capture 抢占 PagerView 的原生手势：封面页(第0页)整块蓝+红区域都允许下滑；
+  // 歌词页(第1页)只有底部红色控制区(y0 在屏幕下 28%)允许，歌词区上下滑仍归歌词滚动；
+  // 横向滑动(|dx|>|dy|)一律放行给 PagerView 切页。
   const translateY = useRef(new Animated.Value(0)).current
   const popDownRef = useRef(() => {
     void popDownInstant(componentIdRef.current)
   }).current
   const panResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+    onMoveShouldSetPanResponderCapture: (_, g) => {
+      // 只抢纵向向下手势；横向/向上放行给 PagerView 切页与进度条拖动
+      const isDown = g.dy > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2
+      if (!isDown) return false
+      const winHeight = windowSizeTools.getSize().height
+      const inBottomBar = g.y0 > winHeight * 0.72
+      // 封面页整块区域可下滑；歌词页仅底部控制区可下滑（歌词区上下滑归歌词滚动）
+      return pageIndexRef.current == 0 || inBottomBar
+    },
+    onMoveShouldSetPanResponder: (_, g) => {
+      const isDown = g.dy > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2
+      if (!isDown) return false
+      const winHeight = windowSizeTools.getSize().height
+      const inBottomBar = g.y0 > winHeight * 0.72
+      return pageIndexRef.current == 0 || inBottomBar
+    },
     onPanResponderGrant: () => {
       translateY.setValue(0)
     },
@@ -72,6 +91,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   })).current
 
   const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
+    pageIndexRef.current = nativeEvent.position
     setPageIndex(nativeEvent.position)
     showLyricRef.current = nativeEvent.position == 1
     if (showLyricRef.current) {
@@ -133,6 +153,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         </View> */}
         <Player />
       </View>
+      <PlayModeHintOverlay />
     </Animated.View>
   )
 })
