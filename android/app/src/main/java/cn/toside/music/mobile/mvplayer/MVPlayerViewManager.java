@@ -284,16 +284,20 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
             EVENT_VIDEO_SIZE, com.facebook.react.common.MapBuilder.of("registrationName", EVENT_VIDEO_SIZE));
     }
 
-    /** 第49轮：容器尺寸变化（全屏切换/旋转屏）时自动按视频比例重排版 */
+    /** 第50轮：每次布局（含旋转屏、全屏切换、位置变化）都按视频比例重排版
+     *  SurfaceView。此前只挂 onSizeChanged，旋转屏幕后 Surface 常保留旧尺寸
+     *  （画面巨大溢出容器、盖住列表和通知栏），转回竖屏也不恢复。
+     *  post 到下一帧执行避免 layout-in-layout；layoutSurface 内部有尺寸对比，
+     *  参数没变化时不会重复 requestLayout，收敛无死循环。 */
     public static class PlayerRootView extends FrameLayout {
         public PlayerRootView(@NonNull Context context) {
             super(context);
         }
 
         @Override
-        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            super.onSizeChanged(w, h, oldw, oldh);
-            if (w > 0 && h > 0) MVPlayerViewManager.layoutSurface(this);
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            sHandler.post(() -> MVPlayerViewManager.layoutSurface(this));
         }
     }
 
