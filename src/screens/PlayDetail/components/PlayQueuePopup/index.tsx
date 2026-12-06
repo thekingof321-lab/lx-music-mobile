@@ -1,6 +1,5 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { FlatList, TouchableOpacity, View, Dimensions } from 'react-native'
-import PagerView from 'react-native-pager-view'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { FlatList, PanResponder, TouchableOpacity, View, Dimensions } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -16,6 +15,7 @@ import listState from '@/store/list/state'
 import { getListMusicSync, getListMusics } from '@/utils/listManage'
 import { setActiveList } from '@/core/list'
 import { addTempPlayList } from '@/core/player/tempPlayList'
+import { playNext, playPrev } from '@/core/player/player'
 import {
   handlePlay as playListFromAction,
   handlePlayLater as playLaterFromAction,
@@ -24,6 +24,7 @@ import {
 } from '@/screens/Home/Views/Mylist/MusicList/listAction'
 
 const PANEL_HEIGHT = Math.round(Dimensions.get('window').height * 0.70)
+const ROW_H = 56
 
 export interface PlayQueuePopupType {
   show: () => void
@@ -77,7 +78,8 @@ interface MenuTarget {
   listId: string
 }
 
-const SongRow = ({ item, index, active, multi, selected, onPress, onPlayLater, onAdd, onLongPress }: {
+// 第47轮：React.memo 包裹。大列表（900+ 首）在面板任意 state 变化时整表重渲染是卡顿主因之一
+const SongRow = memo(({ item, index, active, multi, selected, onPress, onPlayLater, onAdd, onLongPress }: {
   item: LX.Music.MusicInfo, index: number, active: boolean, multi: boolean, selected: boolean,
   onPress: () => void, onPlayLater: () => void, onAdd: () => void, onLongPress: () => void
 }) => {
@@ -117,7 +119,7 @@ const SongRow = ({ item, index, active, multi, selected, onPress, onPlayLater, o
         )}
     </TouchableOpacity>
   )
-}
+})
 
 const ListRow = ({ name, count, onPress }: { name: string, count: number, onPress: () => void }) => {
   const theme = useTheme()
@@ -143,7 +145,6 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   // 异步加载的歌曲数据缓存：修复「我的列表」计数全 0（getListMusicSync 只读内存缓存，
   // 从未打开过的列表缓存为空，必须走 getListMusics 异步从磁盘加载）
   const [songsMap, setSongsMap] = useState<Map<string, LX.Music.MusicInfo[]>>(new Map())
-  const pagerRef = useRef<PagerView>(null)
   const playingListRef = useRef<FlatList<LX.Music.MusicInfo>>(null)
   const auditionListRef = useRef<FlatList<LX.Music.MusicInfo>>(null)
   const subListRef = useRef<FlatList<LX.Music.MusicInfo>>(null)
@@ -161,10 +162,16 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   const currentMusicId = playerState.playMusicInfo.musicInfo?.id ?? ''
   const playingListId = playerState.playInfo.playerListId ?? ''
   const myLists = listState.allList
-  // 「正在播放」页签逻辑（第45轮修正）：默认显示正在播放的列表（哪个列表在播放就显示哪个）；
-  // 当待播列表有歌时，优先显示待播列表
-  const tempSongs = playerState.tempPlayList.map(p => p.musicInfo) as LX.Music.MusicInfo[]
-  const playingTabShowTemp = tempSongs.length > 0
+  const tempSongs = useMemo(
+    () => playerState.tempPlayList.map(p => p.musicInfo) as LX.Music.MusicInfo[],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tick],
+  )
+  // 「正在播放」页签逻辑（第47轮修正）：显示当前正在播放的这首歌所在的列表。
+  // 当前歌在待播列表里（从待播开始播的）→ 显示待播列表；
+  // 否则即使待播列表有歌，也继续显示当前歌所在列表——等这首歌播完、
+  // 真正切到待播的下一首时，当前歌落在待播列表里，才会切过去显示待播列表。
+  const playingTabShowTemp = tempSongs.length > 0 && tempSongs.some(m => m.id == currentMusicId)
 
   const loadList = (id: string) => {
     if (!id) return
@@ -191,10 +198,16 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     },
   }))
 
-  // 打开/切页/刷新事件时异步加载对应列表数据
+  // 打开/切页/刷新事件时异步加载对应列表数据。
+  // 第47轮：refresh 防抖 300ms——切歌时 playInfoChanged 等事件密集触发，
+  // 每次 setTick 都整面板重渲染，是「返回键按了没反应 / 标签切换卡 2-3 秒」的主因
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     if (!visible) return
-    const refresh = () => setTick(v => v + 1)
+    const refresh = () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+      refreshTimerRef.current = setTimeout(() => setTick(v => v + 1), 300)
+    }
     global.state_event.on('playInfoChanged', refresh)
     global.state_event.on('mylistUpdated', refresh)
     global.state_event.on('mylistToggled', refresh)
@@ -208,6 +221,7 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
       global.state_event.off('playTempPlayListChanged', refresh)
       global.app_event.off('myListMusicUpdate', refresh)
       global.app_event.off('musicToggled', refresh)
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
     }
   }, [visible])
 
@@ -223,9 +237,6 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, tab, subListId, playingListId, tick])
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  void tick
 
   const getSongs = (id: string): LX.Music.MusicInfo[] => {
     if (!id) return []
@@ -254,12 +265,6 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     }
   }
 
-  const switchTab = (id: TabId) => {
-    setTab(id)
-    setSubListId(null)
-    exitMulti()
-  }
-
   const playingTabId = playingTabShowTemp ? LIST_IDS.PLAY_LATER : playingListId
   const title = tab == 'playing'
     ? (playingTabShowTemp ? '待播列表' : getListName(playingListId))
@@ -275,9 +280,11 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
       ? LIST_IDS.DEFAULT
       : (subListId ?? '')
 
-  const songs = tab == 'playing'
-    ? (playingTabShowTemp ? tempSongs : (getSongs(playingListId) as LX.Music.MusicInfo[]))
-    : (tabListId ? getSongs(tabListId) : [])
+  const songs = useMemo(() => {
+    if (tab == 'playing') return playingTabShowTemp ? tempSongs : (getSongs(playingListId) as LX.Music.MusicInfo[])
+    return tabListId ? getSongs(tabListId) : []
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, playingTabShowTemp, tempSongs, songsMap, playingListId, tabListId])
 
   const handlePlay = (id: string, index: number) => {
     void playListFromAction(id, index)
@@ -376,6 +383,54 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     }
   }
 
+  // 行内回调：renderItem 内联（memo SongRow 靠 props 稳定减少重渲染）
+
+  const switchTab = (id: TabId) => {
+    setTab(id)
+    if (id != 'mylist') setSubListId(null)
+    exitMulti()
+  }
+
+  // ===== 左右滑切换页签（第47轮：替代 PagerView）=====
+  // PagerView 的问题：列表内容切换完成是原生的，标签高亮走 JS state，
+  // 大列表渲染阻塞 JS 时标签与内容明显不同步，且列表空白区域手势被 FlatList 吞掉。
+  // 改为「条件渲染 + 水平 PanResponder」：标签与内容由同一个 state 驱动，永远同步；
+  // 水平手势（|dx| 明显大于 |dy|）才捕获，垂直滚动列表不受影响。
+  const tabIdx = TABS.findIndex(t => t.id == tab)
+  const switchTabByDelta = (delta: number) => {
+    const nextIdx = Math.max(0, Math.min(TABS.length - 1, tabIdx + delta))
+    const next = TABS[nextIdx]
+    if (next && next.id != tab) switchTab(next.id)
+  }
+  const swipeRef = useRef({ dx: 0, active: false })
+  const pagerPanResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => {
+      // 水平意图明显才接管：纵向滚动（FlatList）、按钮点击都不受影响
+      if (Math.abs(g.dx) < 14 || Math.abs(g.dx) < Math.abs(g.dy) * 1.5) return false
+      swipeRef.current = { dx: 0, active: true }
+      return true
+    },
+    onPanResponderMove: (_, g) => {
+      swipeRef.current.dx = g.dx
+    },
+    onPanResponderRelease: (_, g) => {
+      swipeRef.current.active = false
+      if (g.dx < -50) switchTabByDelta(1)
+      else if (g.dx > 50) switchTabByDelta(-1)
+    },
+  })).current
+
+  // 列表 FlatList 通用性能参数：行高固定 56 → getItemLayout 免测量（900+ 首进入秒开），
+  // 窗口化收敛降低内存与渲染压力
+  const flatListProps = {
+    keyExtractor: (item: LX.Music.MusicInfo, i: number) => `${item.id}_${i}`,
+    getItemLayout: (_: unknown, i: number) => ({ length: ROW_H, offset: ROW_H * i, index: i }),
+    initialNumToRender: 14,
+    maxToRenderPerBatch: 14,
+    windowSize: 9,
+    removeClippedSubviews: true,
+  } as const
+
   const renderSongList = (listId: string, flatRef: React.RefObject<FlatList<LX.Music.MusicInfo>>, isTemp: boolean) => {
     const list = isTemp ? tempSongs : getSongs(listId)
     return (
@@ -391,23 +446,31 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
           <FlatList
             ref={flatRef}
             data={list}
-            extraData={multi ? selectedIds : null}
-            keyExtractor={(item, i) => `${item.id}_${i}`}
+            extraData={`${multi}_${selectedIds.size}_${rangeMode}`}
+            {...flatListProps}
             renderItem={({ item, index }) => (
-              <SongRow item={item} index={index} active={!multi && !playingTabShowTemp && item.id == currentMusicId && tab == 'playing'}
+              <SongRow item={item} index={index}
+                // 第47轮：高亮/喇叭标志只看「是不是当前正在播放的歌」，
+                // 待播列表播放时同样有高亮+喇叭（修复待播在播无标志）
+                active={!multi && item.id == currentMusicId && tab == 'playing'}
                 multi={multi} selected={multi && selectedIds.has(item.id)}
                 onPress={() => {
                   if (multi) {
                     if (rangeMode) handleRangeTap(index)
                     else toggleSelected(item.id)
-                  }
-                  else handlePlay(listId, index)
+                  } else handlePlay(listId, index)
                 }}
                 onPlayLater={() => playLaterFromAction(listId, item, [], () => {})}
                 onAdd={() => { void musicAddRef.current?.show({ musicInfo: item, listId, isMove: false }) }}
                 onLongPress={() => showMenu(item, index, listId)} />
             )}
-            ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>{tab == 'playing' && playingTabShowTemp ? '待播列表为空，可通过歌曲菜单或行尾按钮「稍后播放」添加' : '列表为空'}</Text>}
+            ListEmptyComponent={
+              tab == 'playing' && playingTabShowTemp
+                ? <Text size={13} color={theme['c-font-label']} style={styles.empty}>待播列表为空，可通过歌曲菜单或行尾按钮「稍后播放」添加</Text>
+                : (listId && songsMap.has(listId)
+                    ? <Text size={13} color={theme['c-font-label']} style={styles.empty}>列表为空</Text>
+                    : <Text size={13} color={theme['c-font-label']} style={styles.empty}>加载中…</Text>)
+            }
           />
         </View>
       </>
@@ -418,58 +481,44 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     ? (
       <Popup ref={popupRef} title="播放列表" position="bottom" onPullClose={() => popupRef.current?.setVisible(false)}>
         <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
-          {/* 页签：支持左右滑动切换（PagerView） */}
+          {/* 页签：与下方内容由同一个 tab state 驱动（第47轮去 PagerView，切换永远同步） */}
           <View style={styles.tabs}>
             {TABS.map((t, i) => (
               <TouchableOpacity key={t.id} activeOpacity={0.7} style={styles.tabItem}
-                onPress={() => { switchTab(t.id); pagerRef.current?.setPage(i) }}>
+                onPress={() => switchTab(t.id)}>
                 <Text size={14} color={tab == t.id ? theme['c-primary'] : theme['c-font-label']} style={tab == t.id ? styles.tabTextActive : null}>{t.label}</Text>
                 <View style={{ ...styles.tabUnderline, backgroundColor: tab == t.id ? theme['c-primary'] : 'transparent' }} />
               </TouchableOpacity>
             ))}
           </View>
 
-          <PagerView
-            ref={pagerRef}
-            style={styles.pager}
-            initialPage={0}
-            onPageSelected={e => {
-              const next = TABS[e.nativeEvent.position]?.id
-              if (next && next != tab) switchTab(next)
-            }}
-          >
-            {/* 正在播放：默认显示正在播放的列表；待播列表有歌时优先显示待播列表 */}
-            <View key="playing" collapsable={false}>
-              {renderSongList(playingTabId, playingListRef, playingTabShowTemp)}
-            </View>
-            {/* 已试听列表 */}
-            <View key="audition" collapsable={false}>
-              {renderSongList(LIST_IDS.DEFAULT, auditionListRef, false)}
-            </View>
-            {/* 我的列表 */}
-            <View key="mylist" collapsable={false}>
-              {subListId
-                ? renderSongList(subListId, subListRef, false)
-                : (
-                  <>
-                    <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
-                    <View style={styles.content}>
-                      <FlatList
-                        data={myLists}
-                        keyExtractor={(item, i) => `${item.id}_${i}`}
-                        renderItem={({ item }) => (
-                          <ListRow name={getListName(item.id)} count={getSongs(item.id).length}
-                            onPress={() => { setSubListId(item.id); exitMulti(); setActiveList(item.id) }} />
-                        )}
-                        ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>暂无列表</Text>}
-                      />
-                    </View>
-                  </>
-                )}
-            </View>
-          </PagerView>
+          {/* 内容区：条件渲染当前页签 + 水平手势切换（空白区域同样可滑） */}
+          <View style={styles.pager} {...pagerPanResponder.panHandlers}>
+            {tab == 'playing' && renderSongList(playingTabId, playingListRef, playingTabShowTemp)}
+            {tab == 'audition' && renderSongList(LIST_IDS.DEFAULT, auditionListRef, false)}
+            {tab == 'mylist' && (subListId
+              ? renderSongList(subListId, subListRef, false)
+              : (
+                <>
+                  <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
+                  <View style={styles.content}>
+                    <FlatList
+                      data={myLists}
+                      keyExtractor={(item, i) => `${item.id}_${i}`}
+                      getItemLayout={(_: unknown, i: number) => ({ length: ROW_H, offset: ROW_H * i, index: i })}
+                      windowSize={9}
+                      renderItem={({ item }) => (
+                        <ListRow name={getListName(item.id)} count={getSongs(item.id).length}
+                          onPress={() => { setSubListId(item.id); exitMulti(); setActiveList(item.id) }} />
+                      )}
+                      ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>暂无列表</Text>}
+                    />
+                  </View>
+                </>
+              ))}
+          </View>
 
-          {/* 底部：多选操作条 / 收起面板 */}
+          {/* 底部：多选操作条 / 上一首+收起面板+下一首 */}
           {multi
             ? (
               <View style={styles.footer}>
@@ -498,9 +547,16 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
             )
             : (
               <View style={styles.footer}>
+                {/* 第47轮：收起面板两侧加上一首/下一首 */}
+                <TouchableOpacity activeOpacity={0.6} style={styles.footerBtn} onPress={() => void playPrev()} hitSlop={{ left: 10, right: 10 }}>
+                  <Icon name="prevMusic" size={16} color={theme['c-font-label']} />
+                </TouchableOpacity>
                 <TouchableOpacity activeOpacity={0.7} style={styles.footerBtn} onPress={() => popupRef.current?.setVisible(false)}>
-                  <Icon name="chevron-left" size={16} color={theme['c-font-label']} />
+                  <Icon name="chevron-right" size={14} color={theme['c-font-label']} style={{ transform: [{ rotate: '90deg' }] }} />
                   <Text size={12} color={theme['c-font-label']}>收起面板</Text>
+                </TouchableOpacity>
+                <TouchableOpacity activeOpacity={0.6} style={styles.footerBtn} onPress={() => void playNext()} hitSlop={{ left: 10, right: 10 }}>
+                  <Icon name="nextMusic" size={16} color={theme['c-font-label']} />
                 </TouchableOpacity>
               </View>
             )}
