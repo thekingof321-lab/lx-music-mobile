@@ -8,6 +8,7 @@ import {
   ALBUM_DETAIL_SCREEN,
   SINGER_DETAIL_SCREEN,
   COMMENT_SCREEN,
+  MV_SCREEN,
   // SETTING_SCREEN,
 } from './screenNames'
 
@@ -317,6 +318,42 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
     })
   })
 }
+
+/** MV 播放页（第45轮）：从详情页入口进入，keyword = 歌名 歌手 */
+export function pushMVScreen(componentId: string, keyword?: string) {
+  const theme = themeState.theme
+
+  requestAnimationFrame(() => {
+    void Navigation.push(componentId, {
+      component: {
+        name: MV_SCREEN,
+        passProps: {
+          keyword,
+        },
+        options: {
+          topBar: {
+            visible: false,
+            height: 0,
+            drawBehind: false,
+          },
+          statusBar: {
+            drawBehind: true,
+            visible: true,
+            style: getStatusBarStyle(theme.isDark),
+            backgroundColor: 'transparent',
+          },
+          navigationBar: {
+            backgroundColor: theme['c-content-background'],
+          },
+          layout: {
+            componentBackgroundColor: theme['c-content-background'],
+          },
+        },
+      },
+    })
+  })
+}
+
 export function pushAlbumDetailScreen(componentId: string, info: { id: string | number, name: string, author: string, img?: string | null }) {
   const theme = themeState.theme
 
