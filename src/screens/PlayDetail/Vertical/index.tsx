@@ -40,10 +40,9 @@ export default memo(({ componentId }: { componentId: string }) => {
   const componentIdRef = useRef(componentId)
   componentIdRef.current = componentId
 
-  // 下滑返回（第46轮分区修正）：仅底部红色控制区（进度条+控制键+功能键，屏幕下 28%）
-  // 允许跟手下滑返回；封面/歌词内容区（蓝色区域）彻底取消——用户反馈内容区下拉易误触，
-  // 且弹窗打开时点弹窗空白也会被这里抢到导致误返回。
-  // 触发阈值从 6px 降到 3px、松手判定从 30% 高度降到 12% 高度（用户要求更易触发）。
+  // 下滑返回（第47轮再分区）：用户明确要求「进度条这一区域向下滑就返回」。
+  // 允许区域扩大到屏幕下 42%（约 58% 高度以下），完整覆盖进度条+控制键；
+  // 封面/歌词内容区（58% 以上）仍彻底取消，避免内容区误触。
   const translateY = useRef(new Animated.Value(0)).current
   const popDownRef = useRef(() => {
     void popDownInstant(componentIdRef.current)
@@ -53,7 +52,7 @@ export default memo(({ componentId }: { componentId: string }) => {
       // 有弹窗打开时（如音效/定时/播放器设置）绝不抢，避免弹窗内滚动手势被吃掉
       if (isAnyPopupOpen()) return false
       const winHeight = windowSizeTools.getSize().height
-      const inBottomBar = g.y0 > winHeight * 0.72
+      const inBottomBar = g.y0 > winHeight * 0.58
       if (!inBottomBar) return false
       return g.dy > 3 && g.dy > Math.abs(g.dx)
     },
