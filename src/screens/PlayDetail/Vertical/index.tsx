@@ -85,6 +85,8 @@ export default memo(({ componentId }: { componentId: string }) => {
     pageIndexRef.current = nativeEvent.position
     setPageIndex(nativeEvent.position)
     showLyricRef.current = nativeEvent.position == 1
+    // 切页时强制复位位移（第48轮：偶发手势位移残留导致底部功能键被挡出屏幕）
+    translateY.setValue(0)
     if (showLyricRef.current) {
       screenkeepAwake()
     } else {
@@ -142,7 +144,7 @@ export default memo(({ componentId }: { componentId: string }) => {
           <View style={{ ...styles.pageIndicatorItem, backgroundColor: pageIndex == 0 ? theme['c-primary-light-100-alpha-700'] : theme['c-primary-alpha-900'] }}></View>
           <View style={{ ...styles.pageIndicatorItem, backgroundColor: pageIndex == 1 ? theme['c-primary-light-100-alpha-700'] : theme['c-primary-alpha-900'] }}></View>
         </View> */}
-        <Player />
+        <Player onSwipeDown={popDownRef} />
       </View>
       <PlayModeHintOverlay />
     </Animated.View>
