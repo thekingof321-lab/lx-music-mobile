@@ -110,11 +110,26 @@ public class MVPlayerViewManager extends SimpleViewManager<FrameLayout> {
             headers.put("Referer", "https://www.bilibili.com/");
             headers.put("User-Agent", UA);
             sPlayer.setDataSource(root.getContext(), Uri.parse(sUrl), headers);
+            // 第47轮关键修复：换 MV 时 SurfaceView 的 surface 已存在（不会触发
+            // surfaceCreated/surfaceChanged 回调），必须立即绑定 display——
+            // 否则新视频只有声音没有画面，屏幕停留旧视频最后一帧。
+            try {
+                SurfaceView sv = findSurfaceView(root);
+                if (sv != null) sPlayer.setDisplay(sv.getHolder());
+            } catch (Exception ignored) {}
             sPlayer.prepareAsync();
             startProgress();
         } catch (Exception e) {
             releasePlayer();
         }
+    }
+
+    private static SurfaceView findSurfaceView(ViewGroup root) {
+        for (int i = 0; i < root.getChildCount(); i++) {
+            android.view.View child = root.getChildAt(i);
+            if (child instanceof SurfaceView) return (SurfaceView) child;
+        }
+        return null;
     }
 
     private static class Holder implements SurfaceHolder.Callback {
