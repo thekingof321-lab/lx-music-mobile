@@ -9,10 +9,13 @@ import { createStyle } from '@/utils/tools'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 
 
-export default memo(({ onSwipeDown }: { onSwipeDown?: () => void }) => {
+export default memo(({ onVerticalDrag, onVerticalEnd }: {
+  onVerticalDrag?: (dy: number) => void
+  onVerticalEnd?: (dy: number, vy: number) => void
+}) => {
   return (
     <View style={styles.container} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}>
-      <PlayInfo onSwipeDown={onSwipeDown} />
+      <PlayInfo onVerticalDrag={onVerticalDrag} onVerticalEnd={onVerticalEnd} />
       <ControlBtn />
       <MoreBtn />
     </View>
