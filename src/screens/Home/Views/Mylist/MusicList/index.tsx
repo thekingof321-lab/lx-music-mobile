@@ -69,6 +69,10 @@ export default () => {
   const handleLocateIndexChanged = useCallback((index: number) => {
     activeListRef.current?.setLocateActive(index >= 0)
   }, [])
+  // 正反序按钮激活态联动（第48轮）
+  const handleReverseChanged = useCallback((reversed: boolean) => {
+    activeListRef.current?.setReverseActive(reversed)
+  }, [])
 
   const showMenu = useCallback((musicInfo: LX.Music.MusicInfo, index: number, position: Position, center = false) => {
     listMenuRef.current?.show({
@@ -135,7 +139,7 @@ export default () => {
   return (
     <View style={styles.container}>
       <View style={{ zIndex: 2 }}>
-        <ActiveList ref={activeListRef} onShowSearchBar={handleShowSearch} onScrollToTop={hancelScrollToTop} onLocatePlaying={handleLocatePlaying} />
+        <ActiveList ref={activeListRef} onShowSearchBar={handleShowSearch} onScrollToTop={hancelScrollToTop} onLocatePlaying={handleLocatePlaying} onToggleReverse={() => { listRef.current?.toggleReverse() }} />
         <MultipleModeBar
           ref={multipleModeBarRef}
           onSwitchMode={hancelSwitchSelectMode}
@@ -155,6 +159,7 @@ export default () => {
           onMuiltSelectMode={hancelMultiSelect}
           onSelectAll={isAll => multipleModeBarRef.current?.setIsSelectAll(isAll)}
           onLocateIndexChanged={handleLocateIndexChanged}
+          onReverseChanged={handleReverseChanged}
         />
         <ListMusicSearch
           ref={listMusicSearchRef}
