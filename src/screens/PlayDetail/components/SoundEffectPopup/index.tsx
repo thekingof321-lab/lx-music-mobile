@@ -10,8 +10,9 @@ import { useSettingValue } from '@/store/setting/hook'
 import { createStyle } from '@/utils/tools'
 import {
   EQ_PRESET_NAMES,
+  EQ_PRESET_LABELS,
   REVERB_NAMES,
-  buildEqLevels,
+  getPresetLevels,
   getSoundEffectBands,
   updateSoundEffect,
   type EffectBand,
@@ -21,25 +22,15 @@ export interface SoundEffectPopupType {
   show: () => void
 }
 
-const PRESET_LABELS: Record<string, string> = {
-  flat: '原声',
-  pop: '流行',
-  rock: '摇滚',
-  classical: '古典',
-  vocal: '人声',
-  bass: '重低音',
-  electronic: '电子乐',
-  soft: '柔和',
-}
-
-// 分组卡片：圆角描边容器 + 标题
-const Section = ({ title, children }: { title: string, children: React.ReactNode }) => {
+// 分组卡片：圆角描边容器 + 标题 + 可选右侧操作
+const Section = ({ title, right, children }: { title: string, right?: React.ReactNode, children: React.ReactNode }) => {
   const theme = useTheme()
   return (
     <View style={{ ...styles.section, borderColor: theme['c-border-background'] }}>
       <View style={styles.sectionTitle}>
         <View style={{ ...styles.sectionBar, backgroundColor: theme['c-primary'] }} />
         <Text size={13} color={theme['c-font']} style={styles.sectionTitleText}>{title}</Text>
+        {right ? <View style={styles.sectionRight}>{right}</View> : null}
       </View>
       {children}
     </View>
@@ -64,15 +55,26 @@ const Chip = ({ label, active, onPress }: { label: string, active: boolean, onPr
   )
 }
 
-const EffectSlider = ({ label, value, onChange }: { label: string, value: number, onChange: (v: number) => void }) => {
+const SmallBtn = ({ label, onPress }: { label: string, onPress: () => void }) => {
+  const theme = useTheme()
+  return (
+    <TouchableOpacity activeOpacity={0.7} style={{ ...styles.smallBtn, borderColor: theme['c-primary'] }} onPress={onPress}>
+      <Text size={11} color={theme['c-primary']}>{label}</Text>
+    </TouchableOpacity>
+  )
+}
+
+const EffectSlider = ({ label, value, min = 0, max = 100, display, onChange }: {
+  label: string, value: number, min?: number, max?: number, display?: string, onChange: (v: number) => void
+}) => {
   const theme = useTheme()
   return (
     <View style={styles.sliderRow}>
       <Text size={13} color={theme['c-font']} style={styles.sliderLabel}>{label}</Text>
       <View style={styles.sliderBox}>
-        <Slider minimumValue={0} maximumValue={100} step={1} value={value} onValueChange={onChange} onSlidingComplete={onChange} />
+        <Slider minimumValue={min} maximumValue={max} step={1} value={value} onValueChange={onChange} onSlidingComplete={onChange} />
       </View>
-      <Text size={12} color={theme['c-font-label']} style={styles.sliderValue}>{`${value}%`}</Text>
+      <Text size={12} color={theme['c-font-label']} style={styles.sliderValue}>{display ?? `${value}%`}</Text>
     </View>
   )
 }
@@ -84,12 +86,16 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
   const enabled = useSettingValue('player.soundEffect.enabled')
   const preset = useSettingValue('player.soundEffect.preset')
   const reverb = useSettingValue('player.soundEffect.reverb')
+  const reverbWet = useSettingValue('player.soundEffect.reverbWet')
   const bass = useSettingValue('player.soundEffect.bass')
-  const virtualValue = useSettingValue('player.soundEffect.virtual')
+  const virtual = useSettingValue('player.soundEffect.virtual')
+  const virtualSpeed = useSettingValue('player.soundEffect.virtualSpeed')
   const loudness = useSettingValue('player.soundEffect.loudness')
+  const pitch = useSettingValue('player.soundEffect.pitch')
   const eqLevelsRaw = useSettingValue('player.soundEffect.eqLevels')
   const [bands, setBands] = useState<EffectBand[]>([])
   const [levels, setLevels] = useState<number[]>([])
+  const bandsRef = useRef<EffectBand[]>([])
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -101,18 +107,33 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
     },
   }))
 
+  // 打开面板时读取设备频段 + 当前自定义曲线
   useEffect(() => {
     if (!visible) return
+    void getSoundEffectBands().then(list => {
+      bandsRef.current = list
+      setBands(list)
+      let custom: number[] = []
+      try {
+        const parsed = JSON.parse(eqLevelsRaw || '[]')
+        if (Array.isArray(parsed)) custom = parsed.map((v: unknown) => Number(v) || 0)
+      } catch {}
+      // 有自定义曲线优先显示；否则按当前预设生成（选预设后 eqLevels 被清空）
+      setLevels(custom.length ? custom : getPresetLevels(list.length, preset))
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible])
+
+  // 预设或 eqLevels 设置变化 → 同步自定义均衡器拖条（修复选预设/重置拖条不动）
+  useEffect(() => {
+    if (!visible || !bandsRef.current.length) return
     let custom: number[] = []
     try {
       const parsed = JSON.parse(eqLevelsRaw || '[]')
       if (Array.isArray(parsed)) custom = parsed.map((v: unknown) => Number(v) || 0)
     } catch {}
-    void getSoundEffectBands().then(list => {
-      setBands(list)
-      setLevels(buildEqLevels(list.length, preset, custom).map(v => v / 100))
-    })
-  }, [visible])
+    setLevels(custom.length ? custom : getPresetLevels(bandsRef.current.length, preset))
+  }, [visible, preset, eqLevelsRaw])
 
   const setLevel = (index: number, value: number) => {
     const next = [...levels]
@@ -121,66 +142,111 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
     void updateSoundEffect({ eqLevels: next })
   }
 
+  const handleResetEq = () => {
+    setLevels(getPresetLevels(bandsRef.current.length, 'flat'))
+    void updateSoundEffect({ preset: 'flat', eqLevels: [] })
+  }
+
+  const handleResetPitch = () => {
+    void updateSoundEffect({ pitch: 100 })
+  }
+
+  const handleResetAll = () => {
+    setLevels(getPresetLevels(bandsRef.current.length, 'flat'))
+    void updateSoundEffect({
+      preset: 'flat', reverb: 0, reverbWet: 90, bass: 0, virtual: 0,
+      virtualSpeed: 0, loudness: 0, pitch: 100, eqLevels: [],
+    })
+  }
+
+  const surroundEnabled = virtual > 0 || virtualSpeed > 0
+  const toggleSurround = (on: boolean) => {
+    if (on) {
+      void updateSoundEffect({ virtual: virtual || 14, virtualSpeed: virtualSpeed || 24 })
+    } else {
+      void updateSoundEffect({ virtual: 0, virtualSpeed: 0 })
+    }
+  }
+
   return visible
     ? (
       <Popup ref={popupRef} title="音效设置">
         <ScrollView>
           <View onStartShouldSetResponder={() => true}>
             <View style={styles.enableRow}>
-              <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效（均衡器 / 混响 / 环绕）" />
+              <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效（均衡器 / 混响 / 音调 / 环绕）" />
             </View>
 
-            <Section title="均衡器预设">
+            <Section title="均衡器" right={<SmallBtn label="重置" onPress={handleResetEq} />}>
               <View style={styles.chips}>
                 {EQ_PRESET_NAMES.map(name => (
-                  <Chip key={name} label={PRESET_LABELS[name] ?? name} active={preset === name} onPress={() => { void updateSoundEffect({ preset: name, eqLevels: [] }) }} />
+                  <Chip key={name} label={EQ_PRESET_LABELS[name] ?? name} active={preset === name}
+                    onPress={() => {
+                      // 选预设：把自定义拖条同步到该预设曲线，并清空自定义值
+                      setLevels(getPresetLevels(bandsRef.current.length, name))
+                      void updateSoundEffect({ preset: name, eqLevels: [] })
+                    }} />
                 ))}
               </View>
+              {
+                bands.length > 0 && (
+                  <View style={styles.eqBlock}>
+                    <Text size={11} color={theme['c-font-label']} style={styles.eqBlockTitle}>{`自定义均衡器（${bands.length} 段）`}</Text>
+                    {bands.map((band, i) => (
+                      <View key={band.index} style={styles.eqRow}>
+                        <Text size={12} color={theme['c-font-label']} style={styles.eqFreq}>{`${band.freq >= 1000 ? `${band.freq / 1000}k` : band.freq}Hz`}</Text>
+                        <View style={styles.sliderBox}>
+                          <Slider
+                            minimumValue={band.min / 100}
+                            maximumValue={band.max / 100}
+                            step={0.5}
+                            value={levels[i] ?? 0}
+                            onValueChange={(v: number) => setLevel(i, v)}
+                            onSlidingComplete={(v: number) => setLevel(i, v)}
+                          />
+                        </View>
+                        <Text size={12} color={theme['c-font-label']} style={styles.sliderValue}>{`${(levels[i] ?? 0) > 0 ? '+' : ''}${(levels[i] ?? 0).toFixed(1)}dB`}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )
+              }
             </Section>
 
-            {
-              bands.length > 0 && (
-                <Section title={`自定义均衡器（${bands.length} 段）`}>
-                  {bands.map((band, i) => (
-                    <View key={band.index} style={styles.eqRow}>
-                      <Text size={12} color={theme['c-font-label']} style={styles.eqFreq}>{`${band.freq >= 1000 ? `${band.freq / 1000}k` : band.freq}Hz`}</Text>
-                      <View style={styles.sliderBox}>
-                        <Slider
-                          minimumValue={band.min / 100}
-                          maximumValue={band.max / 100}
-                          step={0.5}
-                          value={levels[i] ?? 0}
-                          onValueChange={(v: number) => setLevel(i, v)}
-                          onSlidingComplete={(v: number) => setLevel(i, v)}
-                        />
-                      </View>
-                      <Text size={12} color={theme['c-font-label']} style={styles.sliderValue}>{`${(levels[i] ?? 0) > 0 ? '+' : ''}${(levels[i] ?? 0).toFixed(1)}dB`}</Text>
-                    </View>
-                  ))}
-                </Section>
-              )
-            }
-
-            <Section title="环境混响">
+            <Section title="环境混响音效">
               <View style={styles.chips}>
                 {REVERB_NAMES.map((name, i) => (
                   <Chip key={name} label={name} active={reverb === i} onPress={() => { void updateSoundEffect({ reverb: i }) }} />
                 ))}
               </View>
+              <EffectSlider label="原始音频增益" value={loudness} display={`${100 + loudness}%`}
+                onChange={v => { void updateSoundEffect({ loudness: v }) }} />
+              <EffectSlider label="环境音效增益" value={reverbWet}
+                onChange={v => { void updateSoundEffect({ reverbWet: v }) }} />
+            </Section>
+
+            <Section title="音调升降调节" right={<SmallBtn label="重置" onPress={handleResetPitch} />}>
+              <EffectSlider label="音调" value={pitch} min={50} max={200} display={`${(pitch / 100).toFixed(2)}x`}
+                onChange={v => { void updateSoundEffect({ pitch: v }) }} />
+              <Text size={11} color={theme['c-font-label']} style={styles.hint}>升降调会改变音高但不改变播放速度</Text>
+            </Section>
+
+            <Section title="3D 立体环绕（需使用耳机）">
+              <View style={styles.surroundCheck}>
+                <CheckBoxItem check={surroundEnabled} onChange={toggleSurround} label="启用" />
+              </View>
+              <EffectSlider label="环绕速度" value={virtualSpeed}
+                onChange={v => { void updateSoundEffect({ virtualSpeed: v }) }} />
+              <EffectSlider label="声音距离" value={virtual}
+                onChange={v => { void updateSoundEffect({ virtual: v }) }} />
             </Section>
 
             <Section title="增强效果">
               <EffectSlider label="低音增强" value={bass} onChange={v => { void updateSoundEffect({ bass: v }) }} />
-              <EffectSlider label="3D 立体环绕" value={virtualValue} onChange={v => { void updateSoundEffect({ virtual: v }) }} />
-              <EffectSlider label="外放音量增强" value={loudness} onChange={v => { void updateSoundEffect({ loudness: v }) }} />
             </Section>
 
             <View style={styles.footer}>
-              <ButtonPrimary size={15} style={styles.resetBtn} onPress={() => {
-                void updateSoundEffect({
-                  preset: 'flat', reverb: 0, bass: 0, virtual: 0, loudness: 0, eqLevels: [],
-                })
-              }}>重置全部音效</ButtonPrimary>
+              <ButtonPrimary size={16} style={styles.resetBtn} onPress={handleResetAll}>重置全部音效</ButtonPrimary>
             </View>
           </View>
         </ScrollView>
@@ -207,11 +273,20 @@ const styles = createStyle({
   sectionTitleText: {
     fontWeight: '600',
   },
+  sectionRight: {
+    marginLeft: 'auto',
+  },
   sectionBar: {
     width: 3,
     height: 12,
     borderRadius: 2,
     marginRight: 6,
+  },
+  smallBtn: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 4 },
   chip: {
@@ -223,6 +298,15 @@ const styles = createStyle({
   chipTextActive: {
     fontWeight: '600',
   },
+  eqBlock: {
+    marginTop: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(128,128,128,0.25)',
+  },
+  eqBlockTitle: { marginBottom: 4 },
+  hint: { marginTop: 2, marginBottom: 4 },
+  surroundCheck: { marginBottom: 2 },
   sliderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -240,7 +324,7 @@ const styles = createStyle({
   footer: { marginTop: 14, marginBottom: 10 },
   resetBtn: {
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
     marginRight: 0,
   },
 })
