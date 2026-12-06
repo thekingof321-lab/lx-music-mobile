@@ -11,6 +11,7 @@ import Lyric from './Lyric'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import { popDownInstant } from '@/navigation'
 import PlayModeHintOverlay from '../components/PlayModeHintOverlay'
+import { isAnyPopupOpen } from '@/utils/popupGuard'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { createStyle } from '@/utils/tools'
 import { windowSizeTools } from '@/utils/windowSizeTools'
@@ -50,8 +51,11 @@ export default memo(({ componentId }: { componentId: string }) => {
   }).current
   const panResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => {
-      // 只抢纵向向下手势；横向/向上放行给 PagerView 切页与进度条拖动
-      const isDown = g.dy > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2
+      // 有弹窗打开时（如音效/定时/播放器设置）绝不抢，避免弹窗内滚动手势被吃掉
+      if (isAnyPopupOpen()) return false
+      // 方向锁定：起手先有向上/向下的纵向位移（dy 主导 dx）才判为纵向；
+      // 先左右拖的（dx >= dy）直接放行给 PagerView，本次触摸不再参与纵向
+      const isDown = g.dy > 6 && g.dy > Math.abs(g.dx)
       if (!isDown) return false
       const winHeight = windowSizeTools.getSize().height
       const inBottomBar = g.y0 > winHeight * 0.72
@@ -59,7 +63,8 @@ export default memo(({ componentId }: { componentId: string }) => {
       return pageIndexRef.current == 0 || inBottomBar
     },
     onMoveShouldSetPanResponder: (_, g) => {
-      const isDown = g.dy > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2
+      if (isAnyPopupOpen()) return false
+      const isDown = g.dy > 6 && g.dy > Math.abs(g.dx)
       if (!isDown) return false
       const winHeight = windowSizeTools.getSize().height
       const inBottomBar = g.y0 > winHeight * 0.72
