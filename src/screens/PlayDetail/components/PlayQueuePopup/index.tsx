@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { FlatList, TouchableOpacity, View, Dimensions } from 'react-native'
 import PagerView from 'react-native-pager-view'
-import Popup, { type PopupType, usePopupScroll } from '@/components/common/Popup'
+import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import Menu, { type Menus, type MenuType } from '@/components/common/Menu'
@@ -136,7 +136,6 @@ const ListRow = ({ name, count, onPress }: { name: string, count: number, onPres
 export default forwardRef<PlayQueuePopupType>((_, ref) => {
   const theme = useTheme()
   const popupRef = useRef<PopupType>(null)
-  const sc = usePopupScroll()
   const [visible, setVisible] = useState(false)
   const [tab, setTab] = useState<TabId>('playing')
   const [tick, setTick] = useState(0)
@@ -155,13 +154,17 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
 
   // ===== 多选 =====
   const [multi, setMulti] = useState(false)
+  const [rangeMode, setRangeMode] = useState(false)
+  const rangeStartRef = useRef<number | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   const currentMusicId = playerState.playMusicInfo.musicInfo?.id ?? ''
   const playingListId = playerState.playInfo.playerListId ?? ''
   const myLists = listState.allList
-  // 「正在播放」页签显示待播列表（稍后播放加入的歌曲，先播它们），不再显示当前所在歌单/榜单
+  // 「正在播放」页签逻辑（第45轮修正）：默认显示正在播放的列表（哪个列表在播放就显示哪个）；
+  // 当待播列表有歌时，优先显示待播列表
   const tempSongs = playerState.tempPlayList.map(p => p.musicInfo) as LX.Music.MusicInfo[]
+  const playingTabShowTemp = tempSongs.length > 0
 
   const loadList = (id: string) => {
     if (!id) return
@@ -231,7 +234,24 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
 
   const exitMulti = () => {
     setMulti(false)
+    setRangeMode(false)
+    rangeStartRef.current = null
     setSelectedIds(new Set())
+  }
+
+  // 区间选择（第45轮）：点第一首标记起点，点最后一首自动选中中间整段
+  const handleRangeTap = (index: number) => {
+    if (rangeStartRef.current == null) {
+      rangeStartRef.current = index
+      const m = songs[index]
+      setSelectedIds(new Set(m ? [m.id] : []))
+      toast('已选起点，再点最后一首自动选中间')
+    } else {
+      const start = Math.min(rangeStartRef.current, index)
+      const end = Math.max(rangeStartRef.current, index)
+      setSelectedIds(new Set(songs.slice(start, end + 1).map(m => m.id)))
+      rangeStartRef.current = null
+    }
   }
 
   const switchTab = (id: TabId) => {
@@ -240,8 +260,9 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     exitMulti()
   }
 
+  const playingTabId = playingTabShowTemp ? LIST_IDS.PLAY_LATER : playingListId
   const title = tab == 'playing'
-    ? '待播列表'
+    ? (playingTabShowTemp ? '待播列表' : getListName(playingListId))
     : tab == 'audition'
       ? '已试听列表'
       : subListId
@@ -249,12 +270,14 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
         : ''
 
   const tabListId = tab == 'playing'
-    ? LIST_IDS.PLAY_LATER
+    ? playingTabId
     : tab == 'audition'
       ? LIST_IDS.DEFAULT
       : (subListId ?? '')
 
-  const songs = tab == 'playing' ? tempSongs : (tabListId ? getSongs(tabListId) : [])
+  const songs = tab == 'playing'
+    ? (playingTabShowTemp ? tempSongs : (getSongs(playingListId) as LX.Music.MusicInfo[]))
+    : (tabListId ? getSongs(tabListId) : [])
 
   const handlePlay = (id: string, index: number) => {
     void playListFromAction(id, index)
@@ -359,8 +382,8 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
       <>
         <View style={styles.listTitleRow}>
           <Text size={12} color={theme['c-font-label']} numberOfLines={1} style={styles.listTitle}>{`${title}${list.length ? ` · ${list.length} 首` : ''}`}</Text>
-          <TouchableOpacity activeOpacity={0.7} style={styles.multiBtn} onPress={() => { if (multi) exitMulti(); else setMulti(true) }}>
-            <Text size={12} color={multi ? theme['c-primary'] : theme['c-font-label']}>{multi ? '退出多选' : '多选'}</Text>
+          <TouchableOpacity activeOpacity={0.7} style={{ ...styles.multiBtn, borderWidth: 1.5, borderColor: multi ? theme['c-primary'] : theme['c-500'], borderRadius: 6 }} onPress={() => { if (multi) exitMulti(); else setMulti(true) }}>
+            <Text size={13} color={multi ? theme['c-primary'] : theme['c-font-label']}>{multi ? '退出多选' : '多选'}</Text>
           </TouchableOpacity>
           <LocatePlayingBtn active={list.length > 0 && list.some(m => m.id == currentMusicId)} onPress={() => handleLocate(flatRef, list)} />
         </View>
@@ -370,20 +393,21 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
             data={list}
             extraData={multi ? selectedIds : null}
             keyExtractor={(item, i) => `${item.id}_${i}`}
-            onScroll={sc.onScroll}
-            onMomentumScrollEnd={sc.onScroll}
             renderItem={({ item, index }) => (
-              <SongRow item={item} index={index} active={!multi && item.id == currentMusicId && tab == 'playing'}
+              <SongRow item={item} index={index} active={!multi && !playingTabShowTemp && item.id == currentMusicId && tab == 'playing'}
                 multi={multi} selected={multi && selectedIds.has(item.id)}
                 onPress={() => {
-                  if (multi) toggleSelected(item.id)
+                  if (multi) {
+                    if (rangeMode) handleRangeTap(index)
+                    else toggleSelected(item.id)
+                  }
                   else handlePlay(listId, index)
                 }}
                 onPlayLater={() => playLaterFromAction(listId, item, [], () => {})}
                 onAdd={() => { void musicAddRef.current?.show({ musicInfo: item, listId, isMove: false }) }}
                 onLongPress={() => showMenu(item, index, listId)} />
             )}
-            ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>{tab == 'playing' ? '待播列表为空，可通过歌曲菜单或行尾按钮「稍后播放」添加' : '列表为空'}</Text>}
+            ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>{tab == 'playing' && playingTabShowTemp ? '待播列表为空，可通过歌曲菜单或行尾按钮「稍后播放」添加' : '列表为空'}</Text>}
           />
         </View>
       </>
@@ -414,9 +438,9 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
               if (next && next != tab) switchTab(next)
             }}
           >
-            {/* 正在播放（待播列表） */}
+            {/* 正在播放：默认显示正在播放的列表；待播列表有歌时优先显示待播列表 */}
             <View key="playing" collapsable={false}>
-              {renderSongList(LIST_IDS.PLAY_LATER, playingListRef, true)}
+              {renderSongList(playingTabId, playingListRef, playingTabShowTemp)}
             </View>
             {/* 已试听列表 */}
             <View key="audition" collapsable={false}>
@@ -428,13 +452,11 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
                 ? renderSongList(subListId, subListRef, false)
                 : (
                   <>
-                    <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲，列表置顶后可下拉关闭</Text>
+                    <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
                     <View style={styles.content}>
                       <FlatList
                         data={myLists}
                         keyExtractor={(item, i) => `${item.id}_${i}`}
-                        onScroll={sc.onScroll}
-                        onMomentumScrollEnd={sc.onScroll}
                         renderItem={({ item }) => (
                           <ListRow name={getListName(item.id)} count={getSongs(item.id).length}
                             onPress={() => { setSubListId(item.id); exitMulti(); setActiveList(item.id) }} />
@@ -451,13 +473,19 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
           {multi
             ? (
               <View style={styles.footer}>
-                <TouchableOpacity activeOpacity={0.7} style={styles.footerBtn} onPress={() => setMulti(false)}>
-                  <Text size={12} color={theme['c-font-label']}>单选</Text>
+                <TouchableOpacity activeOpacity={0.7} style={styles.footerBtn} onPress={() => {
+                  setRangeMode(v => {
+                    if (v) rangeStartRef.current = null
+                    else toast('点击第一首和最后一首，中间自动选中')
+                    return !v
+                  })
+                }}>
+                  <Text size={12} color={rangeMode ? theme['c-primary'] : theme['c-font-label']} style={rangeMode ? styles.footerBtnText : null}>区间</Text>
                 </TouchableOpacity>
                 <TouchableOpacity activeOpacity={0.7} style={styles.footerBtn} onPress={handleSelectAll}>
                   <Text size={12} color={theme['c-font-label']}>全选</Text>
                 </TouchableOpacity>
-                <TouchableOpacity activeOpacity={0.7} style={styles.footerBtn} onPress={() => setSelectedIds(new Set())}>
+                <TouchableOpacity activeOpacity={0.7} style={styles.footerBtn} onPress={exitMulti}>
                   <Text size={12} color={theme['c-font-label']}>取消</Text>
                 </TouchableOpacity>
                 <TouchableOpacity activeOpacity={0.7} style={styles.footerBtn} onPress={handleBatchPlayLater}>
@@ -552,17 +580,17 @@ const styles = createStyle({
     justifyContent: 'center',
   },
   checkCircle: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1.5,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: '#fff',
   },
   songInfo: {
