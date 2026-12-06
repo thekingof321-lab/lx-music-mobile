@@ -222,7 +222,9 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
         try {
           reverb.setPreset((short) Math.max(0, Math.min(6, reverbPreset)));
           if (reverbPreset > 0) {
-            SoundEffectBridge.setAuxEffect(reverb.getId(), reverbWet / 100f);
+            // wet 用 0.7 次幂映射提升中低增益段的发送电平（系统 PresetReverb 天然偏弱）
+            float send = (float) Math.pow(reverbWet / 100.0, 0.7);
+            SoundEffectBridge.setAuxEffect(reverb.getId(), send);
           } else {
             SoundEffectBridge.clearAuxEffect();
           }
@@ -275,8 +277,8 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
 
       int appliedVirtual = nv;
       if (virtualSpeed > 0 && nv > 0) {
-        // 环绕速度 → 摆动频率；摆动幅度随速度增大（最大 ±35%）
-        phase += 4 + virtualSpeed / 4;
+        // 环绕速度 → 摆动频率；缓慢摆动（高频调 strength 会产生沙沙 zipper 噪声）
+        phase += 1 + virtualSpeed / 6;
         double wave = Math.sin(phase * Math.PI / 180.0);
         appliedVirtual = Math.max(0, Math.min(100, (int) Math.round(nv * (1 - 0.35 * (virtualSpeed / 100f) * (0.5 - 0.5 * wave)))));
       }
@@ -287,7 +289,7 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
       } catch (Exception ignored) { }
 
       boolean swinging = virtualSpeed > 0 && targetVirtual > 0;
-      if (more || swinging) mainHandler.postDelayed(this, 16);
+      if (more || swinging) mainHandler.postDelayed(this, swinging ? 48 : 16);
       else rampRunning = false;
     }
   };
