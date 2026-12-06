@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { ScrollView, View, TouchableOpacity, Dimensions } from 'react-native'
-import Popup, { type PopupType } from '@/components/common/Popup'
+import Popup, { type PopupType, usePopupScroll } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import { Icon } from '@/components/common/Icon'
@@ -37,9 +37,10 @@ const PRESETS = [
   { label: '自定义', minutes: -1 },
 ] as const
 
-/** 数字滚轮：ScrollView + snap，中间高亮框（对齐酷狗自定义时间样式） */
-const Wheel = ({ data, value, onChange, unit }: {
-  data: number[], value: number, onChange: (v: number) => void, unit: string
+/** 数字滚轮：ScrollView + snap，中间高亮框（对齐酷狗自定义时间样式）。
+ *  onScrollEndDrag 兜底慢拖（不触发 momentum 的情况），onMomentumScrollEnd 权威计算。 */
+const Wheel = ({ data, value, onChange }: {
+  data: number[], value: number, onChange: (v: number) => void
 }) => {
   const theme = useTheme()
   const ref = useRef<ScrollView>(null)
@@ -49,6 +50,11 @@ const Wheel = ({ data, value, onChange, unit }: {
     return () => clearTimeout(timer)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  const handleOffset = (offsetY: number) => {
+    const idx = Math.round(offsetY / ITEM_H)
+    const v = data[Math.max(0, Math.min(data.length - 1, idx))]
+    if (v != null) onChange(v)
+  }
   return (
     <View style={styles.wheel}>
       <ScrollView
@@ -56,12 +62,10 @@ const Wheel = ({ data, value, onChange, unit }: {
         showsVerticalScrollIndicator={false}
         snapToInterval={ITEM_H}
         decelerationRate="fast"
+        nestedScrollEnabled
         contentContainerStyle={{ paddingVertical: ITEM_H * 2 }}
-        onMomentumScrollEnd={e => {
-          const idx = Math.round(e.nativeEvent.contentOffset.y / ITEM_H)
-          const v = data[Math.max(0, Math.min(data.length - 1, idx))]
-          if (v != null) onChange(v)
-        }}
+        onScrollEndDrag={e => handleOffset(e.nativeEvent.contentOffset.y)}
+        onMomentumScrollEnd={e => handleOffset(e.nativeEvent.contentOffset.y)}
       >
         {data.map(v => (
           <View key={v} style={styles.wheelItem}>
@@ -72,7 +76,6 @@ const Wheel = ({ data, value, onChange, unit }: {
         ))}
       </ScrollView>
       <View pointerEvents="none" style={{ ...styles.wheelHighlight, borderColor: theme['c-primary-alpha-500'] }} />
-      <Text size={11} color={theme['c-font-label']} style={styles.wheelUnit}>{unit}</Text>
     </View>
   )
 }
@@ -119,6 +122,7 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
   const theme = useTheme()
   const t = useI18n()
   const popupRef = useRef<PopupType>(null)
+  const sc = usePopupScroll()
   const [visible, setVisible] = useState(false)
   const [mode, setMode] = useState<'presets' | 'custom'>('presets')
   const [selected, setSelected] = useState(0)
@@ -128,6 +132,12 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
   const closeApp = useSettingValue('player.timeoutExitCloseApp')
   const playedStop = useSettingValue('player.timeoutExitPlayed')
   const exitTimeInfo = useTimeoutExitTimeInfo()
+
+  // 档位/滚轮页切换时重置滚动状态：滚轮页无主滚动容器，面板可直接下拉关闭
+  useEffect(() => {
+    sc.reset()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, visible])
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -166,9 +176,18 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
     applyTimer(minutes)
   }
 
+  const handleCustomConfirm = () => {
+    const total = hour * 60 + minute
+    if (total <= 0) {
+      toast('自定义时间不能为 0，请先滚动选择')
+      return
+    }
+    applyTimer(total)
+  }
+
   return visible
     ? (
-      <Popup ref={popupRef} title={t('timeout_exit_title')} position="bottom">
+      <Popup ref={popupRef} title={t('timeout_exit_title')} position="bottom" onPullClose={handleClose}>
         <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
           {/* 状态条 */}
           <View style={styles.statusRow}>
@@ -184,7 +203,13 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
           <View style={styles.content}>
             {mode == 'presets'
               ? (
-                <ScrollView style={styles.presetList} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                  style={styles.presetList}
+                  showsVerticalScrollIndicator={false}
+                  scrollEnabled={sc.enabled}
+                  onScroll={sc.onScroll}
+                  onMomentumScrollEnd={sc.onScroll}
+                >
                   {PRESETS.map((p, i) => (
                     <TouchableOpacity
                       key={p.label}
@@ -206,14 +231,16 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
                 <View style={styles.customBlock}>
                   <Text size={13} color={theme['c-font']} style={styles.customTitle}>自定义时间</Text>
                   <View style={styles.wheelRow}>
-                    <Wheel data={HOURS} value={hour} onChange={setHour} unit="小时" />
-                    <Wheel data={MINUTES} value={minute} onChange={setMinute} unit="分钟" />
+                    <Wheel data={HOURS} value={hour} onChange={setHour} />
+                    <Text size={12} color={theme['c-font-label']} style={styles.wheelUnit}>小时</Text>
+                    <Wheel data={MINUTES} value={minute} onChange={setMinute} />
+                    <Text size={12} color={theme['c-font-label']} style={styles.wheelUnit}>分钟</Text>
                   </View>
                   <View style={styles.customActions}>
                     <TouchableOpacity activeOpacity={0.7} style={{ ...styles.ghostBtn, borderColor: theme['c-500'] }} onPress={() => setMode('presets')}>
                       <Text size={14} color={theme['c-font']}>返回</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity activeOpacity={0.7} style={{ ...styles.primaryBtn, backgroundColor: theme['c-primary'] }} onPress={() => applyTimer(hour * 60 + minute)}>
+                    <TouchableOpacity activeOpacity={0.7} style={{ ...styles.primaryBtn, backgroundColor: theme['c-primary'] }} onPress={handleCustomConfirm}>
                       <Text size={14} color="#FFFFFF" style={styles.primaryBtnText}>确定</Text>
                     </TouchableOpacity>
                   </View>
@@ -297,11 +324,12 @@ const styles = createStyle({
   },
   wheelRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 28,
+    gap: 10,
   },
   wheel: {
-    width: 96,
+    width: 72,
     height: ITEM_H * 5,
   },
   wheelItem: {
@@ -319,9 +347,8 @@ const styles = createStyle({
     borderBottomWidth: 1,
   },
   wheelUnit: {
-    position: 'absolute',
-    right: -6,
-    top: ITEM_H * 2 + 14,
+    width: 32,
+    textAlign: 'left',
   },
   customActions: {
     flexDirection: 'row',
