@@ -75,8 +75,8 @@ const MVBtn = ({ size }: { size: number }) => {
 
   return (
     <>
-      {/* 竖排两点 */}
-      <TouchableOpacity style={{ ...styles.cotrolBtn, width: size, height: size }} activeOpacity={0.5} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} onPress={show}>
+      {/* 竖排两点：独立窄容器贴近右缘（不占用三键的大热区） */}
+      <TouchableOpacity style={styles.mvBtnWrap} activeOpacity={0.5} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} onPress={show}>
         <View style={styles.dots}>
           <View style={{ ...styles.dot, backgroundColor: theme['c-button-font'] }} />
           <View style={{ ...styles.dot, backgroundColor: theme['c-button-font'] }} />
@@ -116,9 +116,13 @@ export default () => {
 
   return (
     <View style={containerStyle}>
-      <PrevBtn size={size} />
-      <TogglePlayBtn size={size}/>
-      <NextBtn size={size} />
+      {/* 三键主区：恢复原版居中布局（第46轮） */}
+      <View style={styles.mainControls}>
+        <PrevBtn size={size} />
+        <TogglePlayBtn size={size}/>
+        <NextBtn size={size} />
+      </View>
+      {/* MV 两点按钮：独立靠右边缘 */}
       <MVBtn size={size} />
     </View>
   )
@@ -128,13 +132,19 @@ export default () => {
 const styles = createStyle({
   conatiner: {
     flexDirection: 'row',
-    justifyContent: 'space-evenly',
     alignItems: 'center',
     flexGrow: 1,
     flexShrink: 1,
-    paddingHorizontal: '4%',
+    // 第46轮：去掉整体 padding，两点按钮贴右缘；三键主区自动居中
     paddingVertical: 22,
     // backgroundColor: 'rgba(0, 0, 0, .1)',
+  },
+  // 三键主区：与原版（无 MV 按钮）相同的均匀居中布局
+  mainControls: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-evenly',
+    alignItems: 'center',
   },
   cotrolBtn: {
     justifyContent: 'center',
@@ -148,6 +158,13 @@ const styles = createStyle({
     flexDirection: 'column',
     alignItems: 'center',
     gap: 5,
+  },
+  // 两点按钮专属窄容器：贴右缘（第46轮）
+  mvBtnWrap: {
+    width: 34,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 6,
   },
   dot: {
     width: 5,
