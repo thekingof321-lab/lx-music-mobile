@@ -102,11 +102,18 @@ export default forwardRef<ModalType, ModalProps>(({
     >
       {/* <StatusBar /> */}
       {/* <View style={{ flex: 1, paddingTop: statusBarPadding ? StatusBar.currentHeight : 0 }}> */}
-      <TouchableWithoutFeedback style={{ flex: 1, paddingTop: statusBarPadding ? statusBarHeight : 0 }} onPress={handleBgClose}>
-        <View style={{ flex: 1, backgroundColor: bgColor }}>
-          {memoChildren}
-        </View>
-      </TouchableWithoutFeedback>
+      {/* 第47轮重构：遮罩与内容分离。此前 TouchableWithoutFeedback 包住全部 children，
+          RN Android 上普通 View 不消费触摸，面板内空白点击会穿透到背景层触发 bgHide——
+          被迫给面板加 onStartShouldSetResponder 拦截，副作用是干扰面板内 ScrollView 滚动。
+          现在背景触摸层独立（children 之外），面板内点击根本到不了背景层；
+          面板空白穿透（不消费触摸的 View）落在背景层上会触发 bgHide，
+          由 Popup 给面板包消费触摸的 TouchableWithoutFeedback 解决。 */}
+      <View style={{ flex: 1, paddingTop: statusBarPadding ? statusBarHeight : 0, backgroundColor: bgColor }}>
+        <TouchableWithoutFeedback onPress={handleBgClose}>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+        </TouchableWithoutFeedback>
+        {memoChildren}
+      </View>
       {/* </View> */}
     </Modal>
   )
