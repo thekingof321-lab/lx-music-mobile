@@ -159,6 +159,9 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   const rangeStartRef = useRef<number | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
+  // ===== 正反序（第48轮）：定位键左侧按钮，开启后当前页签列表倒序显示（第一变倒数第一） =====
+  const [reversed, setReversed] = useState(false)
+
   const currentMusicId = playerState.playMusicInfo.musicInfo?.id ?? ''
   const playingListId = playerState.playInfo.playerListId ?? ''
   const myLists = listState.allList
@@ -188,6 +191,7 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
     show() {
       setTab('playing')
       setSubListId(null)
+      setReversed(false)
       setTick(v => v + 1)
       exitMulti()
       if (visible) popupRef.current?.setVisible(true)
@@ -251,16 +255,17 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   }
 
   // 区间选择（第45轮）：点第一首标记起点，点最后一首自动选中中间整段
-  const handleRangeTap = (index: number) => {
+  // （index 为当前显示顺序——开启正反序后是倒序列表的下标）
+  const handleRangeTap = (index: number, displayList: LX.Music.MusicInfo[]) => {
     if (rangeStartRef.current == null) {
       rangeStartRef.current = index
-      const m = songs[index]
+      const m = displayList[index]
       setSelectedIds(new Set(m ? [m.id] : []))
       toast('已选起点，再点最后一首自动选中间')
     } else {
       const start = Math.min(rangeStartRef.current, index)
       const end = Math.max(rangeStartRef.current, index)
-      setSelectedIds(new Set(songs.slice(start, end + 1).map(m => m.id)))
+      setSelectedIds(new Set(displayList.slice(start, end + 1).map(m => m.id)))
       rangeStartRef.current = null
     }
   }
@@ -287,8 +292,8 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   }, [tab, playingTabShowTemp, tempSongs, songsMap, playingListId, tabListId])
 
   const handlePlay = (id: string, index: number) => {
+    // 第48轮：点歌播放后不收起弹窗（保持当前浏览状态）
     void playListFromAction(id, index)
-    popupRef.current?.setVisible(false)
   }
 
   const handleLocate = (flatRef: React.RefObject<FlatList<LX.Music.MusicInfo>>, list: LX.Music.MusicInfo[]) => {
@@ -318,9 +323,8 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   const handleBatchPlayLater = () => {
     const list = getSelectedMusics()
     if (!list.length) return
-    addTempPlayList(list.map(m => ({ listId: tabListId, musicInfo: m, isTempPlay: true })))
-    toast(`已加入待播列表，共 ${list.length} 首`)
-    exitMulti()
+    // 走 listAction 统一入口：内置「已在待播列表去重 + 提示」（第48轮）
+    playLaterFromAction(tabListId, list[0], list, exitMulti)
   }
 
   const handleBatchAdd = () => {
@@ -388,6 +392,7 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   const switchTab = (id: TabId) => {
     setTab(id)
     if (id != 'mylist') setSubListId(null)
+    setReversed(false)
     exitMulti()
   }
 
@@ -432,7 +437,9 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
   } as const
 
   const renderSongList = (listId: string, flatRef: React.RefObject<FlatList<LX.Music.MusicInfo>>, isTemp: boolean) => {
-    const list = isTemp ? tempSongs : getSongs(listId)
+    const rawList = isTemp ? tempSongs : getSongs(listId)
+    // 正反序：倒序显示（不改动实际列表存储顺序，仅视图）
+    const list = reversed ? [...rawList].reverse() : rawList
     return (
       <>
         <View style={styles.listTitleRow}>
@@ -440,13 +447,17 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
           <TouchableOpacity activeOpacity={0.7} style={{ ...styles.multiBtn, borderWidth: 1.5, borderColor: multi ? theme['c-primary'] : theme['c-500'], borderRadius: 6 }} onPress={() => { if (multi) exitMulti(); else setMulti(true) }}>
             <Text size={13} color={multi ? theme['c-primary'] : theme['c-font-label']}>{multi ? '退出多选' : '多选'}</Text>
           </TouchableOpacity>
+          {/* 正反序按钮（第48轮，定位键左侧） */}
+          <TouchableOpacity activeOpacity={0.7} hitSlop={{ left: 6, right: 6 }} onPress={() => setReversed(v => !v)}>
+            <Icon name="list-order" size={16} color={reversed ? theme['c-primary'] : theme['c-font-label']} style={reversed ? { transform: [{ rotate: '180deg' }] } : undefined} />
+          </TouchableOpacity>
           <LocatePlayingBtn active={list.length > 0 && list.some(m => m.id == currentMusicId)} onPress={() => handleLocate(flatRef, list)} />
         </View>
         <View style={styles.content}>
           <FlatList
             ref={flatRef}
             data={list}
-            extraData={`${multi}_${selectedIds.size}_${rangeMode}`}
+            extraData={`${multi}_${selectedIds.size}_${rangeMode}_${reversed}`}
             {...flatListProps}
             renderItem={({ item, index }) => (
               <SongRow item={item} index={index}
@@ -456,13 +467,16 @@ export default forwardRef<PlayQueuePopupType>((_, ref) => {
                 multi={multi} selected={multi && selectedIds.has(item.id)}
                 onPress={() => {
                   if (multi) {
-                    if (rangeMode) handleRangeTap(index)
+                    if (rangeMode) handleRangeTap(index, list)
                     else toggleSelected(item.id)
-                  } else handlePlay(listId, index)
+                  } else {
+                    // 倒序显示时换算回原始列表下标（播放/待播定位都按真实顺序）
+                    handlePlay(listId, reversed ? rawList.length - 1 - index : index)
+                  }
                 }}
                 onPlayLater={() => playLaterFromAction(listId, item, [], () => {})}
                 onAdd={() => { void musicAddRef.current?.show({ musicInfo: item, listId, isMove: false }) }}
-                onLongPress={() => showMenu(item, index, listId)} />
+                onLongPress={() => showMenu(item, reversed ? rawList.length - 1 - index : index, listId)} />
             )}
             ListEmptyComponent={
               tab == 'playing' && playingTabShowTemp
