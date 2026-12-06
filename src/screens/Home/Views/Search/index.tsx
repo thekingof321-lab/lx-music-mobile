@@ -42,6 +42,11 @@ export default () => {
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
   // 当前内容视图类型：recognition 是独立页面，其余类型共用搜索结果列表
   const [viewType, setViewType] = useState<SearchType>('music')
+  // MV 全屏（第49轮）：全屏时隐藏类型选择条+搜索框，画面铺满整个搜索页
+  const [mvFullscreen, setMvFullscreen] = useState(false)
+  const handleMvFullscreen = useCallback((fs: boolean) => {
+    setMvFullscreen(fs)
+  }, [])
 
   useEffect(() => {
     void getSearchSetting().then(info => {
@@ -210,26 +215,36 @@ export default () => {
     }, 500)
   }
 
+  const showMvFullscreen = viewType == 'mv' && mvFullscreen
+
   return (
     <View style={styles.container}>
-      <View style={styles.typeSelectorWrap}>
-        <SearchTypeSelector />
-      </View>
-      <HeaderBar
-        ref={headerBarRef}
-        onSourceChange={handleSourceChange}
-        onTipSearch={handleTipSearch}
-        onSearch={handleSearch}
-        onHideTipList={handleHideTipList}
-        onShowTipList={handleShowTipList}
-        onLocate={handleLocate}
-      />
+      {!showMvFullscreen
+        ? (
+          <View style={styles.typeSelectorWrap}>
+            <SearchTypeSelector />
+          </View>
+        )
+        : null}
+      {!showMvFullscreen
+        ? (
+          <HeaderBar
+            ref={headerBarRef}
+            onSourceChange={handleSourceChange}
+            onTipSearch={handleTipSearch}
+            onSearch={handleSearch}
+            onHideTipList={handleHideTipList}
+            onShowTipList={handleShowTipList}
+            onLocate={handleLocate}
+          />
+        )
+        : null}
       <View style={styles.content} onLayout={handleLayout}>
         {
           viewType == 'recognition'
             ? <RecognitionView getSource={() => searchInfo.current.source} />
             : viewType == 'mv'
-              ? <MVView ref={mvViewRef} />
+              ? <MVView ref={mvViewRef} onFullscreenChange={handleMvFullscreen} />
               : (
                   <>
                     <TipList ref={searchTipListRef} onSearch={handleSearch} />
