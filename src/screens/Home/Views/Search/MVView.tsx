@@ -40,6 +40,14 @@ export default forwardRef<MVViewType, { initialKeyword?: string, onFullscreenCha
   const [seekMs, setSeekMs] = useState(-1)
   const [progress, setProgress] = useState({ position: 0, duration: 0 })
   const [fullscreen, setFullscreen] = useState(false)
+  // 第50轮：窗口尺寸实时状态（旋转屏时更新）。预览画面高度封顶——横屏时若
+  // 按宽度 × aspectRatio 计算，画面高度会超过屏幕，溢出盖住列表和通知栏；
+  // 转回竖屏后也要即时恢复（此前残留横屏尺寸的根因之一）
+  const [winSize, setWinSize] = useState(() => Dimensions.get('window'))
+  useEffect(() => {
+    const sub = Dimensions.addEventListener('change', ({ window }) => { setWinSize(window) })
+    return () => sub.remove()
+  }, [])
   // 视频真实宽高比（第49轮）：原生 prepared 后上报，预览容器按真实比例显示，
   // 不再固定 16:9——比例不符的画面由原生 letterbox 居中，不会拉伸变形
   const [videoRatio, setVideoRatio] = useState<number | null>(null)
@@ -194,7 +202,19 @@ export default forwardRef<MVViewType, { initialKeyword?: string, onFullscreenCha
           onMVVideoSize={handleVideoSize}
           style={isFullscreen
             ? styles.fsVideo
-            : { ...styles.player, backgroundColor: '#000', aspectRatio: videoRatio ?? 16 / 9 }}
+            : (() => {
+                // 预览尺寸（第50轮）：宽度优先按视频比例算，高度封顶 45% 窗口高，
+                // 任何比例、任何旋转方向都不会溢出容器
+                const ratio = videoRatio ?? 16 / 9
+                let w = winSize.width
+                let h = w / ratio
+                const maxH = winSize.height * 0.45
+                if (h > maxH) {
+                  h = maxH
+                  w = h * ratio
+                }
+                return { width: Math.round(w), height: Math.round(h), backgroundColor: '#000' }
+              })()}
         />
         {/* 全屏：顶部控制行（退出全屏 + 暂停）覆盖在视频内 */}
         {isFullscreen
@@ -312,12 +332,16 @@ const styles = createStyle({
     width: '100%',
     aspectRatio: 16 / 9,
   },
-  // 全屏覆盖层：绝对定位铺满本容器（单视图，Surface 不重建）
+  // 全屏覆盖层：绝对定位铺满本容器（单视图，Surface 不重建）。
+  // 第50轮：zIndex/elevation 提高——本视图渲染在结果列表之前，Android 上
+  // 后渲染的兄弟视图会盖在它上面（全屏时列表透出来的「全混在一起」的根因）
   fsOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 50,
+    elevation: 50,
   },
   // 第49轮：铺满容器即可，画面由原生按视频真实比例 letterbox 居中，
   // 不再用模块加载时算死的竖屏宽高（横屏全屏时曾只有一小块画面）
