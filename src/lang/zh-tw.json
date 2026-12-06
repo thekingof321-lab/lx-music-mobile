@@ -235,6 +235,7 @@
   "search_type_singer": "歌手",
   "search_type_album": "專輯",
   "search_type_recognition": "識歌",
+  "search_type_mv": "MV",
   "recognition_title": "聽音識歌",
   "recognition_tip": "點擊錄音，靠近音源，錄 6 秒左右",
   "recognition_tip_sub": "點擊圓形按鈕開始，靠近音源更準",
