@@ -40,26 +40,22 @@ export default memo(({ componentId }: { componentId: string }) => {
   const componentIdRef = useRef(componentId)
   componentIdRef.current = componentId
 
-  // 下滑返回（卡片式跟手）：按住页面向下滑，页面跟着手位移；
-  // 快滑/拖过 30% 高度松手 → 页面滑出屏幕返回上一页；慢滑小位移 → 弹回原位。
-  // 用 capture 抢占 PagerView 的原生手势：封面页(第0页)整块蓝+红区域都允许下滑；
-  // 歌词页(第1页)只有底部红色控制区(y0 在屏幕下 28%)允许，歌词区上下滑仍归歌词滚动；
-  // 横向滑动(|dx|>|dy|)一律放行给 PagerView 切页。
+  // 下滑返回（第46轮分区修正）：仅底部红色控制区（进度条+控制键+功能键，屏幕下 28%）
+  // 允许跟手下滑返回；封面/歌词内容区（蓝色区域）彻底取消——用户反馈内容区下拉易误触，
+  // 且弹窗打开时点弹窗空白也会被这里抢到导致误返回。
+  // 触发阈值从 6px 降到 3px、松手判定从 30% 高度降到 12% 高度（用户要求更易触发）。
   const translateY = useRef(new Animated.Value(0)).current
   const popDownRef = useRef(() => {
     void popDownInstant(componentIdRef.current)
   }).current
-  // 回撤第44轮的 axisLock/PagerView联动（用户反馈手感变差，恢复第43轮版本）
   const panResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => {
       // 有弹窗打开时（如音效/定时/播放器设置）绝不抢，避免弹窗内滚动手势被吃掉
       if (isAnyPopupOpen()) return false
-      const isDown = g.dy > 6 && g.dy > Math.abs(g.dx)
-      if (!isDown) return false
       const winHeight = windowSizeTools.getSize().height
       const inBottomBar = g.y0 > winHeight * 0.72
-      // 封面页整块区域可下滑；歌词页仅底部控制区可下滑（歌词区上下滑归歌词滚动）
-      return pageIndexRef.current == 0 || inBottomBar
+      if (!inBottomBar) return false
+      return g.dy > 3 && g.dy > Math.abs(g.dx)
     },
     onPanResponderGrant: () => {
       translateY.setValue(0)
@@ -69,8 +65,8 @@ export default memo(({ componentId }: { componentId: string }) => {
     },
     onPanResponderRelease: (_, g) => {
       const winHeight = windowSizeTools.getSize().height
-      const fast = g.vy > 0.9
-      if (fast || g.dy > winHeight * 0.3) {
+      const fast = g.vy > 0.5
+      if (fast || g.dy > winHeight * 0.12) {
         // 滑出剩余距离后 pop（页面自身动画滑出，pop 用瞬时移除避免二次动画）
         const duration = fast ? 120 : 200
         Animated.timing(translateY, { toValue: winHeight + 100, duration, useNativeDriver: true }).start(({ finished }) => {
