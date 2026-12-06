@@ -3,7 +3,6 @@ import { ScrollView, View, TouchableOpacity, Dimensions } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
-import SettingVolume from '@/screens/PlayDetail/components/SettingPopup/settings/SettingVolume'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -213,11 +212,6 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
             </Text>
           </View>
 
-          {/* 总音量控制（第49轮）：与播放设置弹窗同款，固定在弹窗顶部不随内容滚动 */}
-          <View style={{ ...styles.volumeBlock, borderColor: theme['c-border-background'] }}>
-            <SettingVolume />
-          </View>
-
           {/* 内容区：档位 / 自定义步进器 */}
           <View style={styles.content}>
             {mode == 'presets'
@@ -311,12 +305,6 @@ const styles = createStyle({
     height: 7,
     borderRadius: 4,
     marginRight: 8,
-  },
-  volumeBlock: {
-    borderWidth: 1,
-    borderRadius: 12,
-    marginBottom: 6,
-    overflow: 'hidden',
   },
   content: {
     flex: 1,
