@@ -43,10 +43,34 @@ export default memo(({ componentId }: { componentId: string }) => {
   // 下滑返回（第47轮再分区）：用户明确要求「进度条这一区域向下滑就返回」。
   // 允许区域扩大到屏幕下 42%（约 58% 高度以下），完整覆盖进度条+控制键；
   // 封面/歌词内容区（58% 以上）仍彻底取消，避免内容区误触。
+  // 第49轮：进度条触摸区自己抢占了手势（PreassBar capture），页面手势轮不到，
+  // 由 PreassBar 检测竖向意图后把拖动过程原样转发回来（onVerticalDrag/onVerticalEnd），
+  // 与页面自身的下滑手势走同一套「跟手位移 + 松手判定」逻辑。
   const translateY = useRef(new Animated.Value(0)).current
   const popDownRef = useRef(() => {
     void popDownInstant(componentIdRef.current)
   }).current
+  const runSwipeRelease = (dy: number, vy: number) => {
+    const winHeight = windowSizeTools.getSize().height
+    const fast = vy > 0.5
+    if (fast || dy > winHeight * 0.12) {
+      // 滑出剩余距离后 pop（页面自身动画滑出，pop 用瞬时移除避免二次动画）
+      const duration = fast ? 120 : 200
+      Animated.timing(translateY, { toValue: winHeight + 100, duration, useNativeDriver: true }).start(({ finished }) => {
+        if (finished) popDownRef()
+        else translateY.setValue(0)
+      })
+    } else {
+      Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
+    }
+  }
+  // 进度条区转发来的跟手下滑（dy 为相对起点位移）
+  const handleProgressVDrag = (dy: number) => {
+    if (dy > 0) translateY.setValue(dy)
+  }
+  const handleProgressVEnd = (dy: number, vy: number) => {
+    runSwipeRelease(dy, vy)
+  }
   const panResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => {
       // 有弹窗打开时（如音效/定时/播放器设置）绝不抢，避免弹窗内滚动手势被吃掉
@@ -63,18 +87,7 @@ export default memo(({ componentId }: { componentId: string }) => {
       if (g.dy > 0) translateY.setValue(g.dy)
     },
     onPanResponderRelease: (_, g) => {
-      const winHeight = windowSizeTools.getSize().height
-      const fast = g.vy > 0.5
-      if (fast || g.dy > winHeight * 0.12) {
-        // 滑出剩余距离后 pop（页面自身动画滑出，pop 用瞬时移除避免二次动画）
-        const duration = fast ? 120 : 200
-        Animated.timing(translateY, { toValue: winHeight + 100, duration, useNativeDriver: true }).start(({ finished }) => {
-          if (finished) popDownRef()
-          else translateY.setValue(0)
-        })
-      } else {
-        Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
-      }
+      runSwipeRelease(g.dy, g.vy)
     },
     onPanResponderTerminate: () => {
       Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
@@ -144,7 +157,7 @@ export default memo(({ componentId }: { componentId: string }) => {
           <View style={{ ...styles.pageIndicatorItem, backgroundColor: pageIndex == 0 ? theme['c-primary-light-100-alpha-700'] : theme['c-primary-alpha-900'] }}></View>
           <View style={{ ...styles.pageIndicatorItem, backgroundColor: pageIndex == 1 ? theme['c-primary-light-100-alpha-700'] : theme['c-primary-alpha-900'] }}></View>
         </View> */}
-        <Player onSwipeDown={popDownRef} />
+        <Player onVerticalDrag={handleProgressVDrag} onVerticalEnd={handleProgressVEnd} />
       </View>
       <PlayModeHintOverlay />
     </Animated.View>
