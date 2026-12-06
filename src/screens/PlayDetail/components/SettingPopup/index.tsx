@@ -41,14 +41,14 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
     visible
       ? (
         <Popup ref={popupRef} title={t('play_detail_setting_title')} onPullClose={() => popupRef.current?.setVisible(false)} {...props}>
-          <ScrollView scrollEnabled={sc.enabled} onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll}>
-            <View onStartShouldSetResponder={() => true}>
+          <ScrollView onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll}>
+            <>
               <SettingLyricProgress />
               <SettingVolume />
               <SettingPlaybackRate />
               <SettingLrcFontSize direction={direction} />
               <SettingLrcAlign />
-            </View>
+            </>
           </ScrollView>
         </Popup>
         )
