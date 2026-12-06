@@ -22,11 +22,19 @@ export const handlePlay = (listId: SelectInfo['listId'], index: SelectInfo['inde
   void playList(listId, index)
 }
 export const handlePlayLater = (listId: SelectInfo['listId'], musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList'], onCancelSelect: () => void) => {
+  const addCount = selectedList.length || 1
+  const prevLen = playerState.tempPlayList.length
   if (selectedList.length) {
     addTempPlayList(selectedList.map(s => ({ listId, musicInfo: s, isTempPlay: true })))
     onCancelSelect()
   } else {
     addTempPlayList([{ listId, musicInfo, isTempPlay: true }])
+  }
+  // 加入成功提示：单首报在待播列表中的排序位置，批量报总数
+  if (addCount > 1) {
+    toast(`已加入待播列表，共 ${prevLen + addCount} 首`)
+  } else {
+    toast(`已加入待播列表第 ${prevLen + 1} 首`)
   }
 }
 
