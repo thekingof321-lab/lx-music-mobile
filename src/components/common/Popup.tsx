@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
-import { Animated, View, TouchableOpacity, PanResponder } from 'react-native'
+import { Animated, View, TouchableOpacity, PanResponder, TouchableWithoutFeedback } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
 import { Icon } from '@/components/common/Icon'
@@ -214,20 +214,21 @@ export default forwardRef<PopupType, PopupProps>(({
   return (
     <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor="rgba(50,50,50,.2)" ref={modalRef}>
       <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
-        <Animated.View
-          style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'], transform: [{ translateY }] }}
-          // 第46轮修复：面板必须消费触摸。RN Android 中普通 View 不消费触摸事件，
-          // 面板内空白处的点击会穿透到 Modal 的背景 TouchableWithoutFeedback，
-          // 表现为「弹窗内点一下空白就关闭」。加 responder 拦截后，面板内点击不再关闭；
-          // 面板外（灰色遮罩区）点击关闭、标题栏下拉关闭、右上角 X 关闭均保留。
-          onStartShouldSetResponder={() => true}
-        >
-          <View style={styles.header} {...headerPanResponder.panHandlers}>
-            <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
-            {closeBtnComponent}
-          </View>
-          {children}
-        </Animated.View>
+        {/* 第47轮：面板用 TWBF 包裹消费触摸（onPress 空操作）。Modal 已把背景层拆出 children，
+            面板内空白点击不会再穿透到背景关闭；TWBF 不会抢面板内 ScrollView/PanResponder
+            的滚动手势（此前第46轮的 onStartShouldSetResponder 会干扰滚动，已移除）。
+            面板外遮罩点击关闭、右上角 X、标题栏下拉关闭均保留。 */}
+        <TouchableWithoutFeedback onPress={() => {}}>
+          <Animated.View
+            style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'], transform: [{ translateY }] }}
+          >
+            <View style={styles.header} {...headerPanResponder.panHandlers}>
+              <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
+              {closeBtnComponent}
+            </View>
+            {children}
+          </Animated.View>
+        </TouchableWithoutFeedback>
       </View>
     </Modal>
   )
