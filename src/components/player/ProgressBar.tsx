@@ -21,13 +21,16 @@ const BufferedBar = memo(({ progress }: { progress: number }) => {
 })
 
 
-const PreassBar = memo(({ onDragState, setDragProgress, onSetProgress, onSwipeDown }: {
+const PreassBar = memo(({ onDragState, setDragProgress, onSetProgress, onVerticalDrag, onVerticalEnd }: {
   onDragState: (drag: boolean) => void
   setDragProgress: (progress: number) => void
   onSetProgress: (progress: number) => void
-  /** 竖向下滑回调（第48轮）：进度条触摸区开局抢占（onStartShouldSetPanResponderCapture），
-   *  详情页的下滑返回手势永远轮不到——在这里检测竖向滑动意图并转发。 */
-  onSwipeDown?: () => void
+  /** 竖向下滑（第49轮跟手版）：进度条触摸区开局抢占（onStartShouldSetPanResponderCapture），
+   *  详情页的下滑返回手势永远轮不到——这里检测竖向意图后把整个拖动过程原样转发
+   *  给详情页（跟手位移 + 松手判定），不再只转发一个「立即 pop」信号。
+   *  历史：第48轮只在 dy>25 时回调 onSwipeDown 立即 pop，用户实测「一动不动」。 */
+  onVerticalDrag?: (dy: number) => void
+  onVerticalEnd?: (dy: number, vy: number) => void
 }) => {
   const {
     onLayout,
@@ -35,7 +38,7 @@ const PreassBar = memo(({ onDragState, setDragProgress, onSetProgress, onSwipeDo
     onDragEnd,
     onDrag,
   } = useDrag(onSetProgress, onDragState, setDragProgress)
-  const swipeFiredRef = useRef(false)
+  const verticalRef = useRef(false)
 
   const panResponder = useRef(
     PanResponder.create({
@@ -44,24 +47,36 @@ const PreassBar = memo(({ onDragState, setDragProgress, onSetProgress, onSwipeDo
 
       // onMoveShouldSetPanResponder: () => true,
       onPanResponderMove: (evt, gestureState) => {
-        // 竖向滑动意图明显 → 交给详情页下滑返回（进度条自身只处理横向拖动）
-        if (onSwipeDown && !swipeFiredRef.current && gestureState.dy > 25 && gestureState.dy > Math.abs(gestureState.dx) * 1.5) {
-          swipeFiredRef.current = true
-          onDragEnd()
-          onSwipeDown()
+        // 竖向意图明确（dy>12 且明显大于横向位移）→ 进入下滑返回模式
+        if (!verticalRef.current && onVerticalDrag && gestureState.dy > 12 && gestureState.dy > Math.abs(gestureState.dx) * 1.2) {
+          verticalRef.current = true
+          onDragEnd() // 撤掉拖动进度条状态，避免页面下滑时进度条还在跟随
+        }
+        if (verticalRef.current) {
+          onVerticalDrag?.(gestureState.dy)
           return
         }
         onDrag(gestureState.dx)
       },
       onPanResponderGrant: (evt, gestureState) => {
-        swipeFiredRef.current = false
+        verticalRef.current = false
         // console.log(evt.nativeEvent.locationX, gestureState)
         onDragStart(gestureState.dx, evt.nativeEvent.locationX)
       },
-      onPanResponderRelease: () => {
+      onPanResponderRelease: (evt, gestureState) => {
+        if (verticalRef.current) {
+          onVerticalEnd?.(gestureState.dy, gestureState.vy * 1000)
+          verticalRef.current = false
+          return
+        }
         onDragEnd()
       },
       onPanResponderTerminate: () => {
+        if (verticalRef.current) {
+          onVerticalEnd?.(0, 0)
+          verticalRef.current = false
+          return
+        }
         onDragEnd()
       },
     }),
@@ -71,11 +86,12 @@ const PreassBar = memo(({ onDragState, setDragProgress, onSetProgress, onSwipeDo
 })
 
 
-const Progress = ({ progress, duration, buffered, onSwipeDown }: {
+const Progress = ({ progress, duration, buffered, onVerticalDrag, onVerticalEnd }: {
   progress: number
   duration: number
   buffered: number
-  onSwipeDown?: () => void
+  onVerticalDrag?: (dy: number) => void
+  onVerticalEnd?: (dy: number, vy: number) => void
 }) => {
   // const { progress: bufferProgress } = usePlayTimeBuffer()
   const theme = useTheme()
@@ -123,7 +139,7 @@ const Progress = ({ progress, duration, buffered, onSwipeDown }: {
         }
 
       </View>
-      <PreassBar onDragState={setDraging} setDragProgress={setDragProgress} onSetProgress={onSetProgress} onSwipeDown={onSwipeDown} />
+      <PreassBar onDragState={setDraging} setDragProgress={setDragProgress} onSetProgress={onSetProgress} onVerticalDrag={onVerticalDrag} onVerticalEnd={onVerticalEnd} />
       {/* <View style={{ ...styles.progressBar, height: '100%', width: progressStr }}><Pressable style={styles.progressDot}></Pressable></View> */}
     </View>
   )
