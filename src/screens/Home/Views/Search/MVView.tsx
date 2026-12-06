@@ -26,10 +26,8 @@ const resultCache: {
 } = { keyword: '', list: [], playing: null }
 
 const WIN_W = Dimensions.get('window').width
-const FS_VIDEO_W = WIN_W
-const FS_VIDEO_H = Math.round(WIN_W * 9 / 16)
 
-export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) => {
+export default forwardRef<MVViewType, { initialKeyword?: string, onFullscreenChange?: (fs: boolean) => void }>((props, ref) => {
   const theme = useTheme()
   const [searchText, setSearchText] = useState(resultCache.keyword)
   const [loading, setLoading] = useState(false)
@@ -42,6 +40,9 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
   const [seekMs, setSeekMs] = useState(-1)
   const [progress, setProgress] = useState({ position: 0, duration: 0 })
   const [fullscreen, setFullscreen] = useState(false)
+  // 视频真实宽高比（第49轮）：原生 prepared 后上报，预览容器按真实比例显示，
+  // 不再固定 16:9——比例不符的画面由原生 letterbox 居中，不会拉伸变形
+  const [videoRatio, setVideoRatio] = useState<number | null>(null)
   const slidingRef = useRef(false)
   const searchSeqRef = useRef(0)
   // 事件回调里读取最新状态的 ref（歌曲开始播放 → 自动暂停 MV）
@@ -99,6 +100,7 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
       setPaused(false)
       setSeekMs(-1)
       setProgress({ position: 0, duration: 0 })
+      setVideoRatio(null)
     } catch (err) {
       toast(`MV 播放失败：${(err as Error).message ?? err}`)
     } finally {
@@ -146,6 +148,17 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
     searchSeqRef.current++
   }, [])
 
+  // 全屏状态上报给宿主（搜索页/MV页据此隐藏头部，实现真正全屏）
+  useEffect(() => {
+    props.onFullscreenChange?.(fullscreen)
+    return () => { props.onFullscreenChange?.(false) }
+  }, [fullscreen, props.onFullscreenChange])
+
+  const handleVideoSize = useCallback((e: { nativeEvent: { width: number, height: number } }) => {
+    const { width, height } = e.nativeEvent
+    if (width > 0 && height > 0) setVideoRatio(width / height)
+  }, [])
+
   const handleTogglePlay = useCallback(() => {
     setPaused(p => !p)
   }, [])
@@ -166,7 +179,9 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
 
   /** 播放器：单实例 MVPlayerView（普通/全屏只换容器样式，Surface 不重建——
    *  修复全屏后画面被截取、控制条丢失的问题：旧方案全屏时在 RNModal 里挂第二个
-   *  原生播放视图，Surface 重建/双视图竞争导致显示错位）。 */
+   *  原生播放视图，Surface 重建/双视图竞争导致显示错位）。
+   *  第49轮：画面比例由原生按视频真实宽高 letterbox 居中（任何容器尺寸不变形），
+   *  预览容器同时按 JS 收到的宽高比自适应，避免固定 16:9 造成的黑边。 */
   const renderPlayer = (isFullscreen: boolean) => {
     if (!playing) return null
     return (
@@ -176,7 +191,10 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
           paused={paused}
           seekMs={seekMs}
           onMVProgress={onProgress}
-          style={isFullscreen ? styles.fsVideo : { ...styles.player, backgroundColor: '#000' }}
+          onMVVideoSize={handleVideoSize}
+          style={isFullscreen
+            ? styles.fsVideo
+            : { ...styles.player, backgroundColor: '#000', aspectRatio: videoRatio ?? 16 / 9 }}
         />
         {/* 全屏：顶部控制行（退出全屏 + 暂停）覆盖在视频内 */}
         {isFullscreen
@@ -269,8 +287,9 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
         {resolving ? <Text size={12} color={theme['c-font-label']} style={styles.tip}>正在获取播放地址…</Text> : null}
       </ScrollView>
 
-      {/* 底部返回按钮（第48轮）：关闭 MV 并恢复歌曲；列表加了底部留白，内容不会被按钮挡住 */}
-      {playing
+      {/* 底部返回按钮（第48轮）：关闭 MV 并恢复歌曲；列表加了底部留白，内容不会被按钮挡住。
+          全屏时隐藏（第49轮：全屏要干净，只有视频+控制条） */}
+      {playing && !fullscreen
         ? (
           <TouchableOpacity style={{ ...styles.backBar, backgroundColor: theme['c-primary-background-active'], borderColor: theme['c-border-background'] }} activeOpacity={0.7} onPress={closePlayer}>
             <Icon name="chevron-left" size={15} color={theme['c-font']} />
@@ -300,9 +319,11 @@ const styles = createStyle({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // 第49轮：铺满容器即可，画面由原生按视频真实比例 letterbox 居中，
+  // 不再用模块加载时算死的竖屏宽高（横屏全屏时曾只有一小块画面）
   fsVideo: {
-    width: FS_VIDEO_W,
-    height: FS_VIDEO_H,
+    width: '100%',
+    height: '100%',
     backgroundColor: '#000000',
   },
   playingInfo: {
