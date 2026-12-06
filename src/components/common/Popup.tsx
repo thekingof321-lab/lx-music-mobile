@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
-import { Animated, View, TouchableOpacity, PanResponder, TouchableWithoutFeedback } from 'react-native'
+import { Animated, View, TouchableOpacity, PanResponder } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
 import { Icon } from '@/components/common/Icon'
@@ -19,6 +19,13 @@ const styles = createStyle({
     elevation: 6,
     flexGrow: 0,
     flexShrink: 1,
+  },
+  touchShield: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
   },
   header: {
     flex: 0,
@@ -214,21 +221,20 @@ export default forwardRef<PopupType, PopupProps>(({
   return (
     <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor="rgba(50,50,50,.2)" ref={modalRef}>
       <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
-        {/* 第47轮：面板用 TWBF 包裹消费触摸（onPress 空操作）。Modal 已把背景层拆出 children，
-            面板内空白点击不会再穿透到背景关闭；TWBF 不会抢面板内 ScrollView/PanResponder
-            的滚动手势（此前第46轮的 onStartShouldSetResponder 会干扰滚动，已移除）。
+        {/* 第48轮：TWBF 换成「触摸盾」——面板内空白点击由盾层（absoluteFill）消费，
+            不会穿透到 Modal 背景层误关；盾层不再包裹 children，
+            ScrollView / PanResponder 的滚动与滚动手势完全不受影响。
             面板外遮罩点击关闭、右上角 X、标题栏下拉关闭均保留。 */}
-        <TouchableWithoutFeedback onPress={() => {}}>
-          <Animated.View
-            style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'], transform: [{ translateY }] }}
-          >
-            <View style={styles.header} {...headerPanResponder.panHandlers}>
-              <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
-              {closeBtnComponent}
-            </View>
-            {children}
-          </Animated.View>
-        </TouchableWithoutFeedback>
+        <Animated.View
+          style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'], transform: [{ translateY }] }}
+        >
+          <View style={styles.touchShield} onStartShouldSetResponder={() => true} />
+          <View style={styles.header} {...headerPanResponder.panHandlers}>
+            <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
+            {closeBtnComponent}
+          </View>
+          {children}
+        </Animated.View>
       </View>
     </Modal>
   )
