@@ -54,13 +54,23 @@ export const exitApp = (reason: string) => {
   console.log('Handle Exit App, Reason: ' + reason)
   if (isDestroying) return
   isDestroying = true
+  let finished = false
+  const finish = () => {
+    if (finished) return
+    finished = true
+    isDestroying = false
+    utilExitApp()
+  }
+  // 后台/headless 下 destroyPlayer() 可能一直不返回（通知停止键曾因此无反应），
+  // 加 1.5s 兜底强制退出，保证定时结束「关闭软件」一定能生效
+  const fallback = setTimeout(finish, 1500)
   void Promise.all([
     hideDesktopLyric(),
     destroyPlayer(),
     hideDesktopLyricView(),
   ]).finally(() => {
-    isDestroying = false
-    utilExitApp()
+    clearTimeout(fallback)
+    finish()
   })
 }
 
