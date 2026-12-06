@@ -14,9 +14,12 @@ const QueueBtn = () => {
   const popupRef = useRef<PlayQueuePopupType>(null)
   return (
     <>
+      {/* hitSlop 扩大可触发热区（第45轮：用户反馈按钮经常点不中） */}
       <TouchableOpacity
         style={{ ...styles.cotrolBtn, width: BTN_WIDTH, height: BTN_WIDTH }}
         activeOpacity={0.5}
+        hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+        delayPressIn={0}
         onPress={() => popupRef.current?.show()}
       >
         <QueueIcon color={theme['c-font-label']} size={BTN_ICON_SIZE} />
