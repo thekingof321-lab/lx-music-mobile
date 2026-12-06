@@ -116,14 +116,17 @@ export default () => {
 
   return (
     <View style={containerStyle}>
-      {/* 三键主区：恢复原版居中布局（第46轮） */}
+      {/* 三键主区：占满整行均匀居中（第47轮：MV 按钮改绝对定位不再挤占空间，
+          播放键中心与下方第五功能键行的中心对齐） */}
       <View style={styles.mainControls}>
         <PrevBtn size={size} />
         <TogglePlayBtn size={size}/>
         <NextBtn size={size} />
       </View>
-      {/* MV 两点按钮：独立靠右边缘 */}
-      <MVBtn size={size} />
+      {/* MV 两点按钮：绝对定位贴右缘（不参与 flex 布局） */}
+      <View style={styles.mvAbsolute} pointerEvents="box-none">
+        <MVBtn size={size} />
+      </View>
     </View>
   )
 }
@@ -157,14 +160,21 @@ const styles = createStyle({
   dots: {
     flexDirection: 'column',
     alignItems: 'center',
-    gap: 5,
+    gap: 3,
   },
-  // 两点按钮专属窄容器：贴右缘（第46轮）
+  // 两点按钮：绝对定位贴右缘（第47轮，垂直居中由 top/bottom 0 + justifyContent 完成）
+  mvAbsolute: {
+    position: 'absolute',
+    right: 2,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  // 两点按钮专属窄容器
   mvBtnWrap: {
     width: 34,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 6,
   },
   dot: {
     width: 5,
