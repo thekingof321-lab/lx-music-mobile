@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { TouchableOpacity, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import { useTheme } from '@/store/theme/hook'
@@ -18,6 +18,8 @@ export default ({ componentId, keyword }: { componentId: string, keyword?: strin
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
   const mvRef = useRef<MVViewType>(null)
+  // MV 全屏（第49轮）：全屏时连头部一起隐藏，画面铺满整个页面
+  const [fullscreen, setFullscreen] = useState(false)
 
   // 页面消失时关闭 MV 并恢复歌曲
   useEffect(() => {
@@ -33,16 +35,20 @@ export default ({ componentId, keyword }: { componentId: string, keyword?: strin
   }, [componentId])
 
   return (
-    <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
-      <View style={{ ...styles.header, backgroundColor: theme['c-content-background'], paddingTop: statusBarHeight, height: statusBarHeight + 44 }}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => void pop(componentId)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Icon name="chevron-left" size={20} color={theme['c-font']} />
-        </TouchableOpacity>
-        <Text size={15} color={theme['c-font']}>MV</Text>
-        <View style={styles.backBtn} />
-      </View>
+    <View style={fullscreen ? { ...styles.container, backgroundColor: '#000000' } : { ...styles.container, backgroundColor: theme['c-content-background'] }}>
+      {!fullscreen
+        ? (
+          <View style={{ ...styles.header, backgroundColor: theme['c-content-background'], paddingTop: statusBarHeight, height: statusBarHeight + 44 }}>
+            <TouchableOpacity style={styles.backBtn} onPress={() => void pop(componentId)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Icon name="chevron-left" size={20} color={theme['c-font']} />
+            </TouchableOpacity>
+            <Text size={15} color={theme['c-font']}>MV</Text>
+            <View style={styles.backBtn} />
+          </View>
+        )
+        : null}
       <View style={styles.content}>
-        <MVView ref={mvRef} initialKeyword={keyword} />
+        <MVView ref={mvRef} initialKeyword={keyword} onFullscreenChange={setFullscreen} />
       </View>
     </View>
   )
