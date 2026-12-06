@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
 import Slider from '@/components/common/Slider'
 import ButtonPrimary from '@/components/common/ButtonPrimary'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
@@ -266,6 +267,13 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
             </View>
           </>
         </ScrollView>
+        {/* 底部收起面板栏（第47轮）：浮在面板顶层固定不随内容滚动（内容长需滚动时也在可点范围内） */}
+        <View style={{ ...styles.collapseBar, borderTopColor: 'rgba(128,128,128,0.2)', backgroundColor: theme['c-content-background'] }}>
+          <TouchableOpacity activeOpacity={0.7} style={styles.collapseBtn} onPress={() => popupRef.current?.setVisible(false)}>
+            <Icon name="chevron-right" size={14} color={theme['c-font-label']} style={{ transform: [{ rotate: '90deg' }] }} />
+            <Text size={12} color={theme['c-font-label']}>收起面板</Text>
+          </TouchableOpacity>
+        </View>
       </Popup>
       )
     : null
@@ -342,5 +350,24 @@ const styles = createStyle({
     alignItems: 'center',
     paddingVertical: 12,
     marginRight: 0,
+  },
+  // 第47轮：浮层收起面板（固定在弹窗底部，不随内容滚动）
+  collapseBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    paddingTop: 8,
+    paddingBottom: 4,
+    elevation: 8,
+  },
+  collapseBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
 })
