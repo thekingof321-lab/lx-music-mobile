@@ -13,7 +13,7 @@ const QueueBtn = () => {
   const popupRef = useRef<PlayQueuePopupType>(null)
   return (
     <>
-      <TouchableOpacity style={styles.queueBtn} activeOpacity={0.5} onPress={() => popupRef.current?.show()}>
+      <TouchableOpacity style={styles.queueBtn} activeOpacity={0.5} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} delayPressIn={0} onPress={() => popupRef.current?.show()}>
         <QueueIcon color={theme['c-font-label']} size={scaleSizeW(22)} />
       </TouchableOpacity>
       <PlayQueuePopup ref={popupRef} />
