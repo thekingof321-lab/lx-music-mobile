@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { ScrollView, View, TouchableOpacity, Dimensions } from 'react-native'
-import Popup, { type PopupType, usePopupScroll } from '@/components/common/Popup'
+import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import { Icon } from '@/components/common/Icon'
@@ -43,15 +43,7 @@ const Wheel = ({ data, value, onChange }: {
   data: number[], value: number, onChange: (v: number) => void
 }) => {
   const theme = useTheme()
-  const sc = usePopupScroll()
   const ref = useRef<ScrollView>(null)
-  // 滚轮自身要响应上下拖动：向 Popup 声明本区域禁止激活「下拉关闭」，
-  // 否则拖动滚轮会被面板的下拉关闭手势劫持（表现为滚不动、一拉就返回）
-  useEffect(() => {
-    sc.setLock(true)
-    return () => sc.setLock(false)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
   // 初始滚动到当前值
   useEffect(() => {
     const idx = Math.max(0, data.indexOf(value))
@@ -131,7 +123,6 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
   const theme = useTheme()
   const t = useI18n()
   const popupRef = useRef<PopupType>(null)
-  const sc = usePopupScroll()
   const [visible, setVisible] = useState(false)
   const [mode, setMode] = useState<'presets' | 'custom'>('presets')
   const [selected, setSelected] = useState(0)
@@ -142,11 +133,11 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
   const playedStop = useSettingValue('player.timeoutExitPlayed')
   const exitTimeInfo = useTimeoutExitTimeInfo()
 
-  // 档位/滚轮页切换时重置滚动状态：滚轮页无主滚动容器，面板可直接下拉关闭
+  // 档位/滚轮页切换时重置状态
   useEffect(() => {
-    sc.reset()
+    if (mode == 'presets') setMinute(1)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, visible])
+  }, [mode])
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -215,8 +206,6 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
                 <ScrollView
                   style={styles.presetList}
                   showsVerticalScrollIndicator={false}
-                  onScroll={sc.onScroll}
-                  onMomentumScrollEnd={sc.onScroll}
                 >
                   {PRESETS.map((p, i) => (
                     <TouchableOpacity
