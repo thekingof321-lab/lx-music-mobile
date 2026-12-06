@@ -1,9 +1,15 @@
+import { useRef, useState } from 'react'
 import { TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
+import Popup, { type PopupType } from '@/components/common/Popup'
+import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 // import { useIsPlay } from '@/store/player/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
+import playerState from '@/store/player/state'
+import commonState from '@/store/common/state'
+import { pushMVScreen } from '@/navigation/navigation'
 import { createStyle } from '@/utils/tools'
 import { useWindowSize } from '@/utils/hooks'
 import { BTN_WIDTH } from './MoreBtn/Btn'
@@ -42,6 +48,58 @@ const TogglePlayBtn = ({ size }: { size: number }) => {
   )
 }
 
+/** MV 入口（第45轮）：竖排两点图标，位于下一首按钮右边；点击弹出上拉卡片，卡片内有 MV 图标+文字说明 */
+const MVBtn = ({ size }: { size: number }) => {
+  const theme = useTheme()
+  const popupRef = useRef<PopupType>(null)
+  const [visible, setVisible] = useState(false)
+
+  const show = () => {
+    if (visible) popupRef.current?.setVisible(true)
+    else {
+      setVisible(true)
+      requestAnimationFrame(() => popupRef.current?.setVisible(true))
+    }
+  }
+  const hide = () => popupRef.current?.setVisible(false)
+
+  const handleOpenMV = () => {
+    hide()
+    const mi = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfo | null
+    if (!mi) return
+    const keyword = `${mi.name} ${mi.singer}`.trim()
+    const componentId = commonState.componentIds.playDetail
+    if (!componentId) return
+    pushMVScreen(componentId, keyword)
+  }
+
+  return (
+    <>
+      {/* 竖排两点 */}
+      <TouchableOpacity style={{ ...styles.cotrolBtn, width: size, height: size }} activeOpacity={0.5} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} onPress={show}>
+        <View style={styles.dots}>
+          <View style={{ ...styles.dot, backgroundColor: theme['c-button-font'] }} />
+          <View style={{ ...styles.dot, backgroundColor: theme['c-button-font'] }} />
+        </View>
+      </TouchableOpacity>
+      {visible
+        ? (
+            <Popup ref={popupRef} title="" onPullClose={hide}>
+              <View style={styles.mvCard}>
+                <TouchableOpacity style={styles.mvItem} activeOpacity={0.7} onPress={handleOpenMV}>
+                  <View style={{ ...styles.mvBadge, backgroundColor: theme['c-primary'] }}>
+                    <Text size={15} color="#FFFFFF" style={styles.mvBadgeText}>MV</Text>
+                  </View>
+                  <Text size={13} color={theme['c-font']}>MV</Text>
+                </TouchableOpacity>
+              </View>
+            </Popup>
+          )
+        : null}
+    </>
+  )
+}
+
 const MAX_SIZE = BTN_WIDTH * 1.6
 const MIN_SIZE = BTN_WIDTH * 1.2
 
@@ -61,6 +119,7 @@ export default () => {
       <PrevBtn size={size} />
       <TogglePlayBtn size={size}/>
       <NextBtn size={size} />
+      <MVBtn size={size} />
     </View>
   )
 }
@@ -84,5 +143,36 @@ const styles = createStyle({
     // backgroundColor: '#ccc',
     shadowOpacity: 1,
     textShadowRadius: 1,
+  },
+  dots: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 5,
+  },
+  dot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+  },
+  mvCard: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 16,
+    paddingBottom: 30,
+  },
+  mvItem: {
+    alignItems: 'center',
+    gap: 8,
+  },
+  mvBadge: {
+    width: 56,
+    height: 36,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mvBadgeText: {
+    fontWeight: '700',
   },
 })
