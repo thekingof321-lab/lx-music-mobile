@@ -235,6 +235,7 @@
   "search_type_singer": "Artist",
   "search_type_album": "Album",
   "search_type_recognition": "Recognize",
+  "search_type_mv": "MV",
   "recognition_title": "Recognize Song",
   "recognition_tip": "Tap to record, stay close to the music, about 6 seconds",
   "recognition_tip_sub": "Tap the circle to start. Get closer to the sound source",
