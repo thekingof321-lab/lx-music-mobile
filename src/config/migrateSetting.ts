@@ -84,5 +84,13 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
     setting.version = '2.6'
     setting['home.directPage'] = ''
   }
+  // 2.7：音效方案对齐桌面版（混响增益/3D 环绕速度/音调）+ 定时结束关闭软件
+  if (setting.version == '2.6') {
+    setting.version = '2.7'
+    setting['player.soundEffect.reverbWet'] = 90
+    setting['player.soundEffect.virtualSpeed'] = 0
+    setting['player.soundEffect.pitch'] = 100
+    setting['player.timeoutExitCloseApp'] = false
+  }
   return setting
 }
