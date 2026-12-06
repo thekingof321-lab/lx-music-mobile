@@ -31,8 +31,8 @@ export default () => {
     <View style={styles.container}>
       <DesktopLyricBtn />
       <MusicAddBtn />
-      <PlayModeBtn />
       <QueueBtn />
+      <PlayModeBtn />
       <CommentBtn />
     </View>
   )
