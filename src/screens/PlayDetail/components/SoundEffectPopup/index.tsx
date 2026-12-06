@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
-import Popup, { type PopupType, usePopupScroll } from '@/components/common/Popup'
+import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
 import Slider from '@/components/common/Slider'
 import ButtonPrimary from '@/components/common/ButtonPrimary'
@@ -91,7 +91,6 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
   const [visible, setVisible] = useState(false)
   const popupRef = useRef<PopupType>(null)
   const theme = useTheme()
-  const sc = usePopupScroll()
   const enabled = useSettingValue('player.soundEffect.enabled')
   const preset = useSettingValue('player.soundEffect.preset')
   const reverb = useSettingValue('player.soundEffect.reverb')
@@ -187,7 +186,7 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
   return visible
     ? (
       <Popup ref={popupRef} title="音效设置" onPullClose={() => popupRef.current?.setVisible(false)}>
-        <ScrollView onScroll={sc.onScroll} onMomentumScrollEnd={sc.onScroll} showsVerticalScrollIndicator={false}>
+        <ScrollView showsVerticalScrollIndicator={false}>
           <>
             <View style={styles.enableRow}>
               <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效（均衡器 / 混响 / 音调 / 环绕）" />
