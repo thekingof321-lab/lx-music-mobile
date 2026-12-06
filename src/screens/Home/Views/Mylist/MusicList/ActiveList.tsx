@@ -21,18 +21,22 @@ export interface ActiveListProps {
   onShowSearchBar: () => void
   onScrollToTop: () => void
   onLocatePlaying: () => void
+  /** 正反序切换（第48轮，定位键左侧按钮） */
+  onToggleReverse: () => void
 }
 export interface ActiveListType {
   setVisibleBar: (visible: boolean) => void
   setLocateActive: (active: boolean) => void
+  setReverseActive: (active: boolean) => void
 }
 
-export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, onScrollToTop, onLocatePlaying }, ref) => {
+export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, onScrollToTop, onLocatePlaying, onToggleReverse }, ref) => {
   const theme = useTheme()
   const currentListId = useActiveListId()
   const fetching = useListFetching(currentListId)
   const langId = useSettingValue('common.langId')
   const [locateActive, setLocateActive] = useState(false)
+  const [reverseActive, setReverseActive] = useState(false)
   const currentListName = useMemo(() => {
     switch (currentListId) {
       case LIST_IDS.TEMP:
@@ -56,6 +60,9 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
     },
     setLocateActive(active) {
       setLocateActive(active)
+    },
+    setReverseActive(active) {
+      setReverseActive(active)
     },
   }))
 
@@ -141,6 +148,10 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
             </TouchableOpacity>
           : null
       }
+      {/* 正反序按钮（第48轮，定位键左侧）：倒序显示歌单（第一变倒数第一） */}
+      <TouchableOpacity style={styles.currentListBtns} onPress={onToggleReverse}>
+        <Icon color={reverseActive ? theme['c-primary'] : theme['c-button-font']} name="list-order" size={16} style={reverseActive ? styles.reverseIconActive : undefined} />
+      </TouchableOpacity>
       <LocatePlayingBtn active={locateActive} onPress={onLocatePlaying} size={18} style={styles.currentListBtns} />
       <TouchableOpacity style={styles.currentListBtns} onPress={onShowSearchBar}>
         <Icon color={theme['c-button-font']} name="search-2" />
@@ -188,5 +199,8 @@ const styles = createStyle({
     alignItems: 'center',
     height: '100%',
     // backgroundColor: 'rgba(0,0,0,0.2)',
+  },
+  reverseIconActive: {
+    transform: [{ rotate: '180deg' }],
   },
 })
