@@ -1,13 +1,15 @@
 import { TouchableOpacity, View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant'
 
-/** 自绘均衡器图标：四根高低不同的竖条 + 圆点（与其他头部按钮同色调，不做开启高亮） */
+/** 自绘均衡器图标：四根高低不同的竖条 + 圆点，音效开启时主色高亮（第45轮恢复） */
 export default ({ onPress }: { onPress: () => void }) => {
   const theme = useTheme()
+  const enabled = useSettingValue('player.soundEffect.enabled')
   const height = scaleSizeH(_HEADER_HEIGHT)
-  const color = theme['c-font']
+  const color = enabled ? theme['c-primary'] : theme['c-font']
 
   return (
     <TouchableOpacity onPress={onPress} style={{ width: height, height, justifyContent: 'center', alignItems: 'center' }}>
