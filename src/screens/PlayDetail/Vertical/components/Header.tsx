@@ -1,4 +1,4 @@
-import { memo, useRef } from 'react'
+import { memo } from 'react'
 
 import { View, StyleSheet } from 'react-native'
 
@@ -9,12 +9,8 @@ import { usePlayerMusicInfo } from '@/store/player/hook'
 import Text from '@/components/common/Text'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import { useStatusbarHeight } from '@/store/common/hook'
 import Btn from './Btn'
-import TimeoutExitBtn from './TimeoutExitBtn'
-import SoundEffectBtn from '../../components/SoundEffectBtn'
-import SoundEffectPopup, { type SoundEffectPopupType } from '../../components/SoundEffectPopup'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -33,18 +29,10 @@ const Title = () => {
 }
 
 export default memo(({ componentId }: { componentId: string }) => {
-  const popupRef = useRef<SettingPopupType>(null)
-  const soundRef = useRef<SoundEffectPopupType>(null)
   const statusBarHeight = useStatusbarHeight()
 
   const back = () => {
     void pop(componentId)
-  }
-  const showSetting = () => {
-    popupRef.current?.show()
-  }
-  const showSoundEffect = () => {
-    soundRef.current?.show()
   }
 
   return (
@@ -53,12 +41,9 @@ export default memo(({ componentId }: { componentId: string }) => {
       <View style={styles.container}>
         <Btn icon="chevron-left" onPress={back} />
         <Title />
-        <TimeoutExitBtn />
-        <SoundEffectBtn onPress={showSoundEffect} />
-        <Btn icon="slider" onPress={showSetting} />
       </View>
-      <SettingPopup ref={popupRef} direction="vertical" />
-      <SoundEffectPopup ref={soundRef} />
+      {/* 第53轮：顶部三键（定时/音效/播放设置）搬进两点功能面板，
+          对应弹窗改挂载在 ControlBtn 的 MVBtn 内 */}
     </View>
   )
 })
