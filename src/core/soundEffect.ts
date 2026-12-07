@@ -20,7 +20,7 @@ type SoundEffectNative = {
 const native = (NativeModules as Record<string, SoundEffectNative | undefined>).SoundEffectModule
 
 /**
- * 均衡器预设曲线：按洛雪桌面版的 10 个预设组织，单位 dB。
+ * 均衡器预设曲线：按 10 段标准预设组织，单位 dB。
  * 幅度按桌面版 ±12dB 的思路放大（旧版 ±5dB 听感不明显），
  * 设备实际 5 段或 10 段会自动线性采样映射。
  */
