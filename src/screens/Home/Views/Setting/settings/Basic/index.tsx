@@ -18,6 +18,7 @@ import IsShowBackBtn from './IsShowBackBtn'
 import IsShowExitBtn from './IsShowExitBtn'
 import HomeDirect from './HomeDirect'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
+import DownloadPath from './DownloadPath'
 import { useI18n } from '@/lang/i18n'
 
 export default memo(() => {
@@ -38,6 +39,7 @@ export default memo(() => {
       <Theme />
       <HomeDirect />
       <DrawerLayoutPosition />
+      <DownloadPath />
       <Language />
       <FontSize />
       <ShareType />
