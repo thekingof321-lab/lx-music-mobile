@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import listState from '@/store/list/state'
+import { DeviceEventEmitter } from 'react-native'
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from './ListMenu'
 import { clearMusicUrl, handleDislikeMusic, handlePlay, handlePlayLater, handleRemove, handleShare, handleShowMusicSourceDetail, handleUpdateMusicInfo, handleUpdateMusicPosition } from './listAction'
 import List, { type ListType } from './List'
@@ -16,6 +17,7 @@ import MusicPositionModal, { type MusicPositionModalType } from './MusicPosition
 import MetadataEditModal, { type MetadataEditType, type MetadataEditProps } from '@/components/MetadataEditModal'
 import MusicToggleModal, { type MusicToggleModalType } from './MusicToggleModal'
 import MusicQualityModal, { type MusicQualityModalType } from './MusicQualityModal'
+import { setActiveList } from '@/core/list'
 
 
 export default () => {
@@ -38,8 +40,19 @@ export default () => {
   const selectedInfoRef = useRef<SelectInfo>()
   // console.log('render index list')
 
-  const hancelMultiSelect = useCallback(() => {
-    if (isShowSearchBarModeBar.current) {
+  // 搜索结果「定位」（第53轮）：全局搜索里点定位键 → 切到该歌所在列表并
+  // 居中定位到该歌。抽屉关闭后列表加载/切换完成再滚动（450ms 缓冲）。
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('mylist_locate_song', ({ listId, musicId }: { listId: string, musicId: string }) => {
+      if (listState.activeListId != listId) setActiveList(listId)
+      setTimeout(() => {
+        listRef.current?.scrollToInfo({ id: musicId } as LX.Music.MusicInfo)
+      }, 450)
+    })
+    return () => { sub.remove() }
+  }, [])
+
+  const hancelMultiSelect = useCallback(() => {    if (isShowSearchBarModeBar.current) {
       multipleModeBarRef.current?.setVisibleBar(false)
     } else activeListRef.current?.setVisibleBar(false)
     isShowMultipleModeBar.current = true
@@ -175,6 +188,7 @@ export default () => {
         onMultiSelect={handleMenuMultiSelect}
         onPlay={info => { handlePlay(info.listId, info.index) }}
         onPlayLater={info => { hancelExitSelect(); handlePlayLater(info.listId, info.musicInfo, info.selectedList, hancelExitSelect) }}
+        onDownload={info => { musicQualityModalRef.current?.show({ musicInfo: info.musicInfo }, 'download') }}
         onRemove={info => { hancelExitSelect(); handleRemove(info.listId, info.musicInfo, info.selectedList, hancelExitSelect) }}
         onDislikeMusic={info => { void handleDislikeMusic(info.musicInfo) }}
         onCopyName={info => { handleShare(info.musicInfo) }}
