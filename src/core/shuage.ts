@@ -4,6 +4,57 @@ import { setTempList, setActiveList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { LIST_IDS } from '@/config/constant'
 import { toast } from '@/utils/tools'
+import { getListMusics } from '@/utils/listManage'
+import { hasDislike } from '@/core/dislikeList'
+import { getData, saveData } from '@/plugins/storage'
+import settingState from '@/store/setting/state'
+import { log } from '@/utils/log'
+
+// ===== 收藏混入（第60轮）=====
+// 生成刷歌歌单时，从「我的收藏」（LOVE 列表）中抽最多 5% 的歌混入，
+// 位置随机打散；同一天内同一首收藏歌不会被重复混入（按日持久化已用记录）。
+const SHUAGE_LOVE_USED_KEY = 'shuage_love_used'
+const LOVE_MIX_MAX_PERCENT = 0.05
+
+const getTodayStr = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * 抽取今天可混入的收藏歌曲（排除已拉黑、与生成列表重复、当日已用过的）。
+ * 第61轮：返回 reason 说明「为什么没混入」，让用户能看到反馈而不是静默失败。
+ */
+const pickLoveSongs = async(targetLen: number, existIds: Set<string>): Promise<{ picks: LX.Music.MusicInfo[], reason: string }> => {
+  if (settingState.setting['common.shuageMixLove'] === false) return { picks: [], reason: '' }
+  const cap = Math.floor(targetLen * LOVE_MIX_MAX_PERCENT)
+  if (cap < 1) return { picks: [], reason: '' }
+  let usedIds: string[] = []
+  try {
+    const saved = await getData<{ date: string, ids: string[] }>(SHUAGE_LOVE_USED_KEY)
+    if (saved && saved.date == getTodayStr()) usedIds = saved.ids
+  } catch {}
+  const used = new Set(usedIds)
+  let loveList: LX.Music.MusicInfo[] = []
+  try {
+    loveList = await getListMusics(LIST_IDS.LOVE)
+  } catch {}
+  if (!loveList.length) {
+    return { picks: [], reason: '我的收藏里还没有歌曲，可在播放页「更多功能」里先收藏几首' }
+  }
+  const pool = loveList.filter(m => !used.has(m.id) && !existIds.has(m.id) && !hasDislike(m))
+  if (!pool.length) {
+    return { picks: [], reason: '收藏的歌曲今天已混入过、或已被拉黑、或已在列表中，本次未混入' }
+  }
+  const picked = shuffle(pool).slice(0, cap)
+  if (picked.length) {
+    // 当日记录只保留今天的，追加本次用过的
+    try {
+      await saveData(SHUAGE_LOVE_USED_KEY, { date: getTodayStr(), ids: [...usedIds, ...picked.map(m => m.id)] })
+    } catch {}
+  }
+  return { picks: picked, reason: '' }
+}
 
 // 榜单引用：平台 + 榜单 id（id 见各平台 leaderboard 模块）
 export interface ShuageBoard {
@@ -363,6 +414,24 @@ export const startShuage = async(sceneId: string): Promise<boolean> => {
     return false
   }
   songs = songs.slice(0, MAX_SONGS)
+
+  // 收藏混入（第60轮）：从「我的收藏」抽 ≤5% 的歌随机插入（一天内不重复）
+  // 第61轮：混入成功/失败都有 toast 反馈，不再静默
+  try {
+    const { picks: lovePicks, reason: loveSkipReason } = await pickLoveSongs(songs.length, new Set(songs.map(m => m.id)))
+    for (const love of lovePicks) {
+      songs.splice(Math.floor(Math.random() * (songs.length + 1)), 0, love)
+    }
+    if (lovePicks.length) {
+      toast(`已从我的收藏混入 ${lovePicks.length} 首`)
+      log.info(`[shuage] 收藏混入 ${lovePicks.length} 首：${lovePicks.map(m => m.name).join('、')}`)
+    } else if (loveSkipReason) {
+      toast(loveSkipReason)
+      log.info(`[shuage] 收藏未混入：${loveSkipReason}`)
+    }
+  } catch (err) {
+    log.error('[shuage] 收藏混入异常', err)
+  }
 
   // 3. 写入临时列表（命名：刷歌·场景名 26.12.03），切到我的列表展示并开始播放
   await setTempList(`shuage__${scene.id}__${Date.now()}`, songs as LX.Music.MusicInfoOnline[], `刷歌·${scene.name} ${getShuageDateStr()}`)
