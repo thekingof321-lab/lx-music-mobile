@@ -12,8 +12,10 @@ export const useMyList = () => {
       id: LIST_IDS.PLAY_LATER,
       name: global.i18n.t('list_name_play_later'),
     } as LX.List.UserListInfo)
+    // 第54轮：临时列表排序固定在「稍后播放」下面（第4位）——
+    // 之前 push 到末尾，位置随用户列表增删漂移
     if (state.tempListMeta.id) {
-      lists.push({
+      lists.splice(3, 0, {
         id: LIST_IDS.TEMP,
         name: state.tempListMeta.name ?? global.i18n.t('list_name_temp'),
       } as LX.List.UserListInfo)
