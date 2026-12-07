@@ -19,6 +19,8 @@ export interface ListMenuProps {
   onMultiSelect: (selectInfo: SelectInfo) => void
   onPlay: (selectInfo: SelectInfo) => void
   onPlayLater: (selectInfo: SelectInfo) => void
+  /** 下载歌曲（第54轮，可选） */
+  onDownload?: (selectInfo: SelectInfo) => void
   onAdd: (selectInfo: SelectInfo) => void
   onMove: (selectInfo: SelectInfo) => void
   onEditMetadata: (selectInfo: SelectInfo) => void
@@ -80,7 +82,8 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       { action: 'multiSelect', label: t('multi_select') },
       { action: 'play', label: t('play') },
       { action: 'playLater', label: t('play_later') },
-      // { action: 'download', label: '下载' },
+      // 第54轮：下载（获取播放地址 → 保存到下载目录设置）
+      { action: 'download', label: '下载' },
       ...(!isPlayLater ? [
         { action: 'add', label: t('add_to') },
         { action: 'move', label: t('move_to') },
@@ -127,6 +130,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       case 'playLater':
         props.onPlayLater(selectInfo)
 
+        break
+      case 'download':
+        props.onDownload?.(selectInfo)
         break
       case 'add':
         props.onAdd(selectInfo)
