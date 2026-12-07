@@ -14,6 +14,8 @@ import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { checkUpdate } from '@/core/version'
 import { bootLog } from '@/utils/bootLog'
+import { setLogEnabled, log } from '@/utils/log'
+import { AppState } from 'react-native'
 
 let isFirstPush = true
 const handlePushedHomeScreen = async() => {
@@ -37,6 +39,13 @@ export default async() => {
   bootLog('Font size changed.')
   const setting = await initSetting()
   bootLog('Setting inited.')
+  // 第58轮：日志开关（设置 → 其它 → 记录运行日志）
+  setLogEnabled(setting['common.isSaveLog'] !== false)
+  // 第59轮：全局生命周期日志。排查「卡死 / 静置后点击失效」时，看这一行是否还在
+  // 打印就能判断 JS 线程有没有活着（之前问题反复，就是因为关键节点没有日志）。
+  AppState.addEventListener('change', state => {
+    log.info(`[lifecycle] AppState=${state}`)
+  })
   // console.log(setting)
 
   await initTheme(setting)
