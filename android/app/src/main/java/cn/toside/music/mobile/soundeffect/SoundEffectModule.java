@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * 音效模块：把 Android 系统级音效挂到 react-native-track-player 的音频会话上。
  *
- * 分类对齐洛雪桌面版：均衡器 / 环境混响音效 / 音调升降 / 3D 立体环绕。
+ * 分类：均衡器 / 环境混响音效 / 音调升降 / 3D 立体环绕。
  * - Equalizer、BassBoost、Virtualizer、LoudnessEnhancer 是 insert 效果，按真实 session 创建；
  * - PresetReverb 是 aux（辅助）效果，必须用 session 0 创建并 attach 到 ExoPlayer
  *   （setAuxEffectInfo），否则只 setPreset 完全听不到变化；
