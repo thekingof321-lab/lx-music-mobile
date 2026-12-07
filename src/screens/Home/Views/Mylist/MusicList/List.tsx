@@ -113,7 +113,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         const index = list.findIndex(m => m.id == info.id)
         if (index < 0) return
         const displayIdx = reversedRef.current ? list.length - 1 - index : index
-        flatListRef.current?.scrollToIndex({ index: Math.floor(displayIdx / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: true })
+        // 第54轮：全局搜索「定位」改为置顶显示（viewPosition 0，原 0.3 偏下）
+        flatListRef.current?.scrollToIndex({ index: Math.floor(displayIdx / (rowInfo.current.rowNum ?? 1)), viewPosition: 0, animated: true })
       })
     },
     scrollToTop() {
@@ -362,7 +363,10 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       horizontal={false}
       // updateCellsBatchingPeriod={80}
       windowSize={8}
-      removeClippedSubviews={true}
+      // 第54轮：removeClippedSubviews=true 是 Android scrollToIndex/scrollToOffset
+      // 定位错位的著名元凶（播放列表弹窗第52轮已踩过一次）——全局搜索「定位」
+      // 跳列表后位置不准就是它。定位准确性优先，性能影响很小。
+      removeClippedSubviews={false}
       initialNumToRender={12}
       renderItem={renderItem}
       keyExtractor={getkey}
