@@ -13,7 +13,11 @@ const defaultSetting: LX.AppSetting = {
   'common.showBackBtn': false,
   'common.showExitBtn': true,
   'common.useSystemFileSelector': true,
+  'common.downloadPath': '',
   'common.alwaysKeepStatusbarHeight': false,
+  'common.isSaveLog': true,
+  // 刷歌时混入收藏歌曲（≤5%，一天内不重复）（第60轮）
+  'common.shuageMixLove': true,
 
   'player.startupAutoPlay': false,
   'player.startupPushPlayDetailScreen': false,
