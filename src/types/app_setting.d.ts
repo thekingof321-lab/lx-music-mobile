@@ -72,9 +72,21 @@ declare global {
       'common.useSystemFileSelector': boolean
 
       /**
+       * 下载目录（第54轮）：歌曲「下载」保存的文件夹，空串=默认 Download/LindaMusic
+       */
+      'common.downloadPath': string
+
+      /**
        * 总是保留状态栏高度
        */
       'common.alwaysKeepStatusbarHeight': boolean
+
+      /**
+       * 是否记录运行日志（第58轮：日志文件默认上限 512KB，超过自动清空重写）
+       */
+      'common.isSaveLog': boolean
+      /** 刷歌时混入收藏歌曲（≤5%，一天内不重复） */
+      'common.shuageMixLove': boolean
 
       /**
        * 主题id
