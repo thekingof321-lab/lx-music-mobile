@@ -234,7 +234,9 @@ const handlePlay = async() => {
     await checkNotificationPermission()
     void checkIgnoringBatteryOptimization()
     await playerInitial({
-      volume: settingState.setting['player.volume'],
+      // 第53轮：固定 1（音量条已改为直接控制系统媒体音量，应用内不再叠加
+      // 相对音量——此前系统音量 50% + 应用内 50% 会双重衰减）
+      volume: 1,
       playRate: settingState.setting['player.playbackRate'],
       cacheSize: settingState.setting['player.cacheSize'] ? parseInt(settingState.setting['player.cacheSize']) : 0,
       isHandleAudioFocus: settingState.setting['player.isHandleAudioFocus'],
@@ -256,8 +258,12 @@ const handlePlay = async() => {
 
   if (!musicInfo) return
 
-  // 播放过的歌曲自动同步到已试听列表（播放历史），不影响当前播放列表上下文
-  if (playMusicInfo.listId != LIST_IDS.DEFAULT) {
+  // 播放过的歌曲自动同步到已试听列表（播放历史），不影响当前播放列表上下文。
+  // 第52轮：待播队列（isTempPlay）里的歌播完也要进已试听列表——即使它原本就
+  // 来自已试听列表（listId == DEFAULT），也走「移除再加回第 1 位」使其更新到
+  // 最近播放位置；直接在已试听列表里点播的歌仍保持原位置不动（第50轮规则）。
+  const isTempFromDefault = playMusicInfo.isTempPlay && playMusicInfo.listId == LIST_IDS.DEFAULT
+  if (playMusicInfo.listId != LIST_IDS.DEFAULT || isTempFromDefault) {
     // 延迟同步：切歌瞬间 JS 线程繁忙（全量列表序列化写盘会造成点击无响应），放到空闲时段执行
     setTimeout(() => {
       // 已试听列表按播放先后排序（最新在第 1 位）；重听旧歌先移除再添加，使其回到第 1 位
