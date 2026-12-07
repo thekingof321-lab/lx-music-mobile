@@ -1,6 +1,8 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentType } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
+import ViewPopup from '@/components/common/ViewPopup'
+import { detailPopups } from '../../popupRegistry'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import Slider from '@/components/common/Slider'
@@ -20,8 +22,18 @@ import {
   type EffectBand,
 } from '@/core/soundEffect'
 
+export interface SoundEffectPopupProps {
+  /** 即开即关（第54轮）：Modal 动画 none，0 延迟显示/消失 */
+  instant?: boolean
+  /** 第60轮：渲染为 ViewPopup 纯 View 覆盖层（零原生窗口），需挂在屏幕根组件 */
+  viewMode?: boolean
+  /** 第60轮：把 show/hide 句柄注册到 PlayDetail 弹窗注册表的键名 */
+  registerKey?: 'sound'
+}
+
 export interface SoundEffectPopupType {
   show: () => void
+  hide: () => void
 }
 
 // 分组卡片：圆角描边容器 + 标题 + 可选右侧操作
@@ -89,7 +101,7 @@ const EffectSlider = ({ label, value, min = 0, max = 100, display, onChange }: {
   )
 }
 
-export default forwardRef<SoundEffectPopupType>((_, ref) => {
+export default forwardRef<SoundEffectPopupType, SoundEffectPopupProps>(({ instant = false, viewMode = false, registerKey }, ref) => {
   const [visible, setVisible] = useState(false)
   const popupRef = useRef<PopupType>(null)
   const theme = useTheme()
@@ -108,15 +120,42 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
   levelsRef.current = levels
   const bandsRef = useRef<EffectBand[]>([])
 
+  // 第56轮：Popup 改常驻挂载，show/hide 同步开关（ref 一直有效，无 rAF 后台竞态）。
+  // visible state 保留，仅用于「打开时读取频段」的数据加载 useEffect。
+  // 第61轮：注册移到 useEffect——useImperativeHandle 的工厂函数在未传 ref 时
+  // 根本不会执行（React 仅在 ref 非空时调用 create()），导致 detailPopups.sound
+  // 永远是 null、面板按钮点了没反应。句柄闭包只用 ref 与 setState，无 stale 问题。
   useImperativeHandle(ref, () => ({
     show() {
-      if (visible) popupRef.current?.setVisible(true)
-      else {
-        setVisible(true)
-        requestAnimationFrame(() => popupRef.current?.setVisible(true))
-      }
+      setVisible(true)
+      popupRef.current?.setVisible(true)
+    },
+    hide() {
+      popupRef.current?.setVisible(false)
+      setVisible(false)
     },
   }))
+
+  useEffect(() => {
+    if (!registerKey) return
+    const handle: SoundEffectPopupType = {
+      show() {
+        setVisible(true)
+        popupRef.current?.setVisible(true)
+      },
+      hide() {
+        popupRef.current?.setVisible(false)
+        setVisible(false)
+      },
+    }
+    ;(detailPopups as Record<string, unknown>)[registerKey] = handle
+    return () => {
+      if ((detailPopups as Record<string, unknown>)[registerKey] == handle) {
+        ;(detailPopups as Record<string, unknown>)[registerKey] = null
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registerKey])
 
   // 打开面板时读取设备频段 + 当前自定义曲线
   useEffect(() => {
@@ -185,9 +224,16 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
     }
   }
 
-  return visible
-    ? (
-      <Popup ref={popupRef} title="音效设置" onPullClose={() => popupRef.current?.setVisible(false)}>
+  // 第60轮：viewMode 时渲染 ViewPopup（零原生窗口）；否则保持 Popup（横屏等场景）
+  const PopupComp = (viewMode ? ViewPopup : Popup) as ComponentType<any>
+  const popupExtraProps = viewMode ? {} : { instant }
+  return (
+      <PopupComp
+        {...popupExtraProps}
+        ref={popupRef}
+        title="音效设置"
+        onPullClose={() => popupRef.current?.setVisible(false)}
+      >
         {/* contentContainerStyle paddingBottom：滚到底时「重置全部音效」不被浮层收起面板挡住（第48轮） */}
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 56 }}>
           <>
@@ -281,9 +327,8 @@ export default forwardRef<SoundEffectPopupType>((_, ref) => {
             <Text size={12} color={theme['c-font-label']}>收起面板</Text>
           </TouchableOpacity>
         </View>
-      </Popup>
-      )
-    : null
+      </PopupComp>
+  )
 })
 
 const styles = createStyle({
