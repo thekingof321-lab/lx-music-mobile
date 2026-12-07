@@ -12,6 +12,14 @@ import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import { popDownInstant } from '@/navigation'
 import PlayModeHintOverlay from '../components/PlayModeHintOverlay'
 import { isAnyPopupOpen } from '@/utils/popupGuard'
+// 第60轮：播放详情页全部弹窗改为 ViewPopup（纯 View 覆盖层，零原生窗口），
+// 统一渲染在屏幕根组件末尾（最后兄弟节点保证盖住全部内容），由 popupRegistry 调度
+import MorePanel from '../components/MorePanel'
+import SoundEffectPopup from '../components/SoundEffectPopup'
+import SettingPopup from '../components/SettingPopup'
+import TimeoutExitEditModal, { useTimeInfo } from '@/components/TimeoutExitEditModal'
+import PlayQueuePopup from '../components/PlayQueuePopup'
+import DownloadQualityPopup from '../components/DownloadQualityPopup'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { createStyle } from '@/utils/tools'
 import { windowSizeTools } from '@/utils/windowSizeTools'
@@ -34,6 +42,8 @@ const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
 // global.iskeep = false
 export default memo(({ componentId }: { componentId: string }) => {
   // const theme = useTheme()
+  // 第60轮：定时弹窗迁到本组件渲染，其 timeInfo 在此获取
+  const timeInfo = useTimeInfo()
   const [pageIndex, setPageIndex] = useState(0)
   const pageIndexRef = useRef(0)
   const showLyricRef = useRef(false)
@@ -160,6 +170,14 @@ export default memo(({ componentId }: { componentId: string }) => {
         <Player onVerticalDrag={handleProgressVDrag} onVerticalEnd={handleProgressVEnd} />
       </View>
       <PlayModeHintOverlay />
+      {/* ===== 第60轮：全屏弹窗层（ViewPopup 纯 View 覆盖层，零原生窗口） =====
+          必须保持在最后，成为最后一个兄弟节点才能盖住屏幕全部内容 */}
+      <MorePanel />
+      <SoundEffectPopup viewMode registerKey="sound" instant />
+      <SettingPopup viewMode registerKey="setting" direction="vertical" instant />
+      <TimeoutExitEditModal viewMode registerKey="timeout" timeInfo={timeInfo} instant />
+      <PlayQueuePopup viewMode />
+      <DownloadQualityPopup />
     </Animated.View>
   )
 })
