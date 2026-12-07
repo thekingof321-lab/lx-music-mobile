@@ -11,7 +11,7 @@ import { scaleSizeH, scaleSizeW, setSpText } from './pixelRatio'
 import { toOldMusicInfo } from './index'
 import { stringMd5 } from 'react-native-quick-md5'
 import { windowSizeTools } from '@/utils/windowSizeTools'
-import { showAppToast } from '@/utils/appToast'
+import { showToast } from '@/utils/appToast'
 
 
 // https://stackoverflow.com/a/47349998
@@ -72,7 +72,7 @@ export const requestStoragePermission = async() => {
       // {
       //   title: '存储读写权限申请',
       //   message:
-      //     '洛雪音乐助手需要使用存储读写权限才能下载歌曲.',
+      //     'Linda 音乐需要使用存储读写权限才能下载歌曲.',
       //   buttonNeutral: '一会再问我',
       //   buttonNegative: '取消',
       //   buttonPositive: '确定',
@@ -106,9 +106,9 @@ export const requestStoragePermission = async() => {
  * @param position 位置
  */
 export const toast = (message: string, duration: 'long' | 'short' = 'short', position: 'top' | 'center' | 'bottom' = 'bottom') => {
-  // 第49轮：优先走应用内 toast（新通知立即替换旧通知，修复连续加待播时
-  // 提示排队滞后）；AppToast 未挂载（极早期调用）时兜底系统 Toast。
-  if (showAppToast(message, duration, position)) return
+  // 第52轮：走应用内 toast（新通知立即替换旧通知，且不挡任何界面操作——
+  // 此前的 RN Modal 承载会整窗吞触摸）；宿主未挂载（极早期调用）兜底系统 Toast。
+  if (showToast(message, duration, position)) return
   let _duration
   switch (duration) {
     case 'long':
