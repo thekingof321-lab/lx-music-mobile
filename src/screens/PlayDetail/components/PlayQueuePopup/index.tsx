@@ -1,5 +1,5 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType } from 'react'
-import { Animated, FlatList, PanResponder, TouchableOpacity, View, Dimensions, StyleSheet } from 'react-native'
+import { Animated, FlatList, TouchableOpacity, View, Dimensions, StyleSheet } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import ViewPopup from '@/components/common/ViewPopup'
 import { detailPopups } from '../../popupRegistry'
@@ -182,62 +182,31 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const musicAddRef = useRef<MusicAddModalType>(null)
   const musicMultiAddRef = useRef<MusicMultiAddModalType>(null)
 
-  // ===== 第82轮重写：列表顶部「两次轻微下拉」收起面板 =====
-  // 第81轮失败根因：用 bubble 阶段 onMoveShouldSetPanResponder 抢 FlatList 手势，
-  // Android 原生滚动组件直接接管触摸流并 terminate JS 手势（同第44轮 PagerView 坑），
-  // release 根本不触发，计数永远记不上。
-  // 修法（对齐第20/27条已验证模式）：capture 阶段抢 + 抢到后临时 scrollEnabled=false，
-  // 松手/被终止时恢复。只认「列表置顶 + 向下 + 纵向占优 + dy>6px」，
-  // 点击、正常上下滚动、左右切页均不受影响。
+  // ===== 第83轮重写：列表顶部「两次轻微下拉」收起面板 =====
+  // 历史教训（第81/82轮）：FlatList 是 Android 原生滚动组件，PanResponder 无论
+  // bubble 还是 capture 阶段都抢不到手势（原生直接接管触摸流并 terminate JS）。
+  // 查 RN Java 源码确认：ReactScrollView.onInterceptTouchEvent 只要原生拦截成功
+  // 就无条件 emitScrollBeginDragEvent，ACTION_UP 无条件 emitScrollEndDragEvent——
+  // 这两个事件走 Java→JS 事件总线，必定可达，且 AOSP ScrollView 对纵向拖动
+  // 超 touchSlop 就拦截（列表在顶部拉不动时同样拦截）。
+  // 判定：beginDrag 时列表已置顶 → 标记「顶部下拉」；拖动期间列表真滚起来了
+  // （手指上滑翻列表，y>1）→ 取消；endDrag 时仍置顶 → 记一次。1 秒内第二次 → 收起。
   const listScrollYRef = useRef(0)
   const lastTopBounceRef = useRef(0)
-  const bounceY = useRef(new Animated.Value(0)).current
-  const [dragLock, setDragLock] = useState(false)
-  const dragLockGrantedRef = useRef(false)
-  const dragLockRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const topDragActiveRef = useRef(false)
   const TOP_BOUNCE_WINDOW_MS = 1000
-  const TOP_BOUNCE_DY = 6
-  const isTopBounce = (g: { dy: number, dx: number }) => g.dy > TOP_BOUNCE_DY && g.dy > Math.abs(g.dx) * 1.2
-  const listBouncePanResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) => {
-      if (listScrollYRef.current > 1) return false
-      return isTopBounce(g)
-    },
-    onPanResponderGrant: () => {
-      dragLockGrantedRef.current = true
-      if (dragLockRestoreTimerRef.current) { clearTimeout(dragLockRestoreTimerRef.current); dragLockRestoreTimerRef.current = null }
-      bounceY.setValue(0)
-      setDragLock(true)
-    },
-    onPanResponderMove: (_, g) => {
-      // 自己补一个「微小位移」反馈（最多 5px），对齐用户描述的系统橡皮筋观感
-      bounceY.setValue(Math.min(Math.max(g.dy, 0) * 0.15, 5))
-    },
-    onPanResponderRelease: (_, g) => {
-      dragLockGrantedRef.current = false
-      Animated.spring(bounceY, { toValue: 0, speed: 30, bounciness: 3, useNativeDriver: true }).start()
-      setDragLock(false)
-      if (listScrollYRef.current > 1 || !isTopBounce(g)) return
-      const now = Date.now()
-      if (now - lastTopBounceRef.current <= TOP_BOUNCE_WINDOW_MS) {
-        lastTopBounceRef.current = 0
-        popupRef.current?.setVisible(false)
-      } else {
-        lastTopBounceRef.current = now
-      }
-    },
-    onPanResponderTerminate: () => {
-      // 被原生终止时不立即解锁（release 可能马上回来重新抢），延迟 250ms 兜底恢复，
-      // 防止「列表再也滚不动」的卡死
-      dragLockGrantedRef.current = false
-      Animated.spring(bounceY, { toValue: 0, speed: 30, bounciness: 3, useNativeDriver: true }).start()
-      if (dragLockRestoreTimerRef.current) clearTimeout(dragLockRestoreTimerRef.current)
-      dragLockRestoreTimerRef.current = setTimeout(() => {
-        if (!dragLockGrantedRef.current) setDragLock(false)
-        dragLockRestoreTimerRef.current = null
-      }, 250)
-    },
-  })).current
+  const handleTopPullEnd = () => {
+    const wasTopPull = topDragActiveRef.current && listScrollYRef.current <= 1
+    topDragActiveRef.current = false
+    if (!wasTopPull) return
+    const now = Date.now()
+    if (now - lastTopBounceRef.current <= TOP_BOUNCE_WINDOW_MS) {
+      lastTopBounceRef.current = 0
+      popupRef.current?.setVisible(false)
+    } else {
+      lastTopBounceRef.current = now
+    }
+  }
 
   // ===== 多选 =====
   const [multi, setMulti] = useState(false)
@@ -288,9 +257,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         // 每次打开重新计数，避免上次残留的下拉记录误触发收起
         lastTopBounceRef.current = 0
         listScrollYRef.current = 0
-        bounceY.setValue(0)
-        dragLockGrantedRef.current = false
-        setDragLock(false)
+        topDragActiveRef.current = false
         setTab('playing')
         setSubListId(null)
         setReversed(false)
@@ -305,9 +272,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
       hide() {
         lastTopBounceRef.current = 0
         listScrollYRef.current = 0
-        bounceY.setValue(0)
-        dragLockGrantedRef.current = false
-        setDragLock(false)
+        topDragActiveRef.current = false
         popupRef.current?.setVisible(false)
       },
     }
@@ -627,8 +592,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     // 顶部下拉计数按页签独立，切换后重新计
     lastTopBounceRef.current = 0
     listScrollYRef.current = 0
-    dragLockGrantedRef.current = false
-    setDragLock(false)
+    topDragActiveRef.current = false
     setTab(id)
     if (id != 'mylist') setSubListId(null)
     setReversed(false)
@@ -692,20 +656,26 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
           </TouchableOpacity>
           <LocatePlayingBtn active={list.length > 0 && list.some(m => m.id == currentMusicId)} onPress={() => handleLocate(flatRef, list)} />
         </View>
-        <Animated.View
-          style={[styles.content, { transform: [{ translateY: bounceY }] }]}
-          onLayout={e => { listHeightRef.current = e.nativeEvent.layout.height }}
-          {...listBouncePanResponder.panHandlers}
-        >
+        <View style={styles.content} onLayout={e => { listHeightRef.current = e.nativeEvent.layout.height }}>
           <FlatList
             ref={flatRef}
             data={list}
             extraData={`${multi}_${selectedIds.size}_${rangeMode}_${reversed}_${visitedTick}`}
             onScroll={e => {
-              // 只有当前可见页签的滚动位置参与「顶部下拉」判定
-              if (pageTab == tabRef.current) listScrollYRef.current = e.nativeEvent.contentOffset.y
+              // 只有当前可见页签的滚动位置参与「顶部下拉」判定；
+              // 拖动中列表真的滚起来了（手指上滑往下翻）→ 取消顶部下拉标记
+              if (pageTab == tabRef.current) {
+                listScrollYRef.current = e.nativeEvent.contentOffset.y
+                if (e.nativeEvent.contentOffset.y > 1) topDragActiveRef.current = false
+              }
             }}
-            scrollEnabled={!dragLock}
+            onScrollBeginDrag={() => {
+              // 原生层发出（绕开 JS 响应者协商，必定可达）：列表置顶时开始拖动 = 顶部下拉
+              if (pageTab == tabRef.current && listScrollYRef.current <= 1) topDragActiveRef.current = true
+            }}
+            onScrollEndDrag={() => {
+              if (pageTab == tabRef.current) handleTopPullEnd()
+            }}
             scrollEventThrottle={16}
             {...flatListProps}
             renderItem={({ item, index }) => (
@@ -736,7 +706,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
                     : <Text size={13} color={theme['c-font-label']} style={styles.empty}>加载中…</Text>)
             }
           />
-        </Animated.View>
+        </View>
       </>
     )
   }
@@ -745,15 +715,23 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const renderMyListOverview = () => (
     <>
       <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
-      <Animated.View style={[styles.content, { transform: [{ translateY: bounceY }] }]} {...listBouncePanResponder.panHandlers}>
+      <View style={styles.content}>
         <FlatList
           data={myLists}
           keyExtractor={(item, i) => `${item.id}_${i}`}
           getItemLayout={(_: unknown, i: number) => ({ length: getRowH(), offset: getRowH() * i, index: i })}
           onScroll={e => {
-            if (tabRef.current == 'mylist') listScrollYRef.current = e.nativeEvent.contentOffset.y
+            if (tabRef.current == 'mylist') {
+              listScrollYRef.current = e.nativeEvent.contentOffset.y
+              if (e.nativeEvent.contentOffset.y > 1) topDragActiveRef.current = false
+            }
           }}
-          scrollEnabled={!dragLock}
+          onScrollBeginDrag={() => {
+            if (tabRef.current == 'mylist' && listScrollYRef.current <= 1) topDragActiveRef.current = true
+          }}
+          onScrollEndDrag={() => {
+            if (tabRef.current == 'mylist') handleTopPullEnd()
+          }}
           scrollEventThrottle={16}
           windowSize={9}
           renderItem={({ item }) => (
@@ -762,7 +740,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
           )}
           ListEmptyComponent={<Text size={13} color={theme['c-font-label']} style={styles.empty}>暂无列表</Text>}
         />
-      </Animated.View>
+      </View>
     </>
   )
 
