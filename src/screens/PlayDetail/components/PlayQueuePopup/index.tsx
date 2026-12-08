@@ -1,5 +1,5 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType } from 'react'
-import { Animated, FlatList, TouchableOpacity, View, Dimensions, StyleSheet } from 'react-native'
+import { Animated, FlatList, PanResponder, TouchableOpacity, View, Dimensions, StyleSheet } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import ViewPopup from '@/components/common/ViewPopup'
 import { detailPopups } from '../../popupRegistry'
@@ -182,18 +182,31 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const musicAddRef = useRef<MusicAddModalType>(null)
   const musicMultiAddRef = useRef<MusicMultiAddModalType>(null)
 
-  // ===== 第84轮：列表顶部「下拉一次」收起面板（用户改为单次触发）=====
-  // 通道沿用第83轮确认的原生事件（onScrollBeginDrag/EndDrag 必定可达）：
-  // beginDrag 时列表已置顶 → 标记「顶部下拉」；拖动期间列表真滚起来了
-  // （手指上滑翻列表，y>1）→ 取消；endDrag 时仍置顶 → 立即收起面板。
+  // ===== 第85轮：列表顶部「下拉一次」收起面板（PanResponder capture 重写）=====
+  // 第83/84轮的原生事件通道（onScrollBeginDrag/EndDrag）有两个缺陷：
+  // ① 「我的列表」总览页内容不满屏（不可滚动），原生不拦截 → 无 beginDrag → 无法触发；
+  // ② 触发距离只有 touchSlop（约 8px），用户反馈太敏感，要求加到 2 倍。
+  // 改用 PanResponder：JS 层接收全部触摸事件驱动协商（与原生是否拦截无关），
+  // capture 阶段在位移超过阈值时抢夺；若被原生滚动组件 terminate（PagerView 同款行为，
+  // 第82轮漏掉的就是这个通道），terminate 回调同样携带完整位移——
+  // release / terminate 双通道判定，必有一条可达。阈值 18px ≈ 2 倍 touchSlop。
   const listScrollYRef = useRef(0)
-  const topDragActiveRef = useRef(false)
-  const handleTopPullEnd = () => {
-    const wasTopPull = topDragActiveRef.current && listScrollYRef.current <= 1
-    topDragActiveRef.current = false
-    if (!wasTopPull) return
+  const PULL_CLOSE_DY = 18
+  const isPullDown = (g: { dy: number, dx: number }) =>
+    g.dy > PULL_CLOSE_DY && g.dy > Math.abs(g.dx) * 1.2
+  const tryCloseByPull = (g: { dy: number, dx: number }) => {
+    if (listScrollYRef.current > 1 || !isPullDown(g)) return
     popupRef.current?.setVisible(false)
   }
+  const listPullPanResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => {
+      // 只在列表置顶时抢「向下明显拖拽」；内容不在顶部时把手势完全交给列表
+      if (listScrollYRef.current > 1) return false
+      return isPullDown(g)
+    },
+    onPanResponderRelease: (_, g) => tryCloseByPull(g),
+    onPanResponderTerminate: (_, g) => tryCloseByPull(g),
+  })).current
 
   // ===== 多选 =====
   const [multi, setMulti] = useState(false)
@@ -243,21 +256,32 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         clearLocateTimers()
         // 清理下拉手势残留标记
         listScrollYRef.current = 0
-        topDragActiveRef.current = false
-        setTab('playing')
-        setSubListId(null)
-        setReversed(false)
+        // 第85轮：保留上次浏览状态（页签/子列表/正反序/多选），不再强制回「正在播放」。
+        // 修复：在已试听列表下滑收起 → 再唤起时，文字高亮在「正在播放」、下划线在
+        // 「已试听列表」、画面却是「正在播放」的三者错位（tab 被重置而 scrollX/pager 没同步）。
         setTick(v => v + 1)
-        exitMulti()
         if (visibleRef.current) popupRef.current?.setVisible(true)
         else {
           setVisible(true)
-          requestAnimationFrame(() => popupRef.current?.setVisible(true))
+          requestAnimationFrame(() => {
+            popupRef.current?.setVisible(true)
+            // pager 关闭时被卸载，重新挂载后回到当前页签位置（无动画）；
+            // 同步 scrollX 让下划线对齐当前页签
+            const idx = TABS.findIndex(t => t.id == tabRef.current)
+            if (idx > 0 && pagerW > 0) {
+              programmaticScrollRef.current = true
+              if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current)
+              programmaticTimerRef.current = setTimeout(() => { programmaticScrollRef.current = false }, 500)
+              scrollX.setValue(idx * pagerW)
+              pagerRef.current?.scrollTo({ x: idx * pagerW, animated: false })
+            } else {
+              scrollX.setValue(0)
+            }
+          })
         }
       },
       hide() {
         listScrollYRef.current = 0
-        topDragActiveRef.current = false
         popupRef.current?.setVisible(false)
       },
     }
@@ -574,9 +598,8 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     // 切页签：作废上一个页签的定位目标，避免定时器把新页签的列表滚到别处
     locateTargetRef.current = null
     clearLocateTimers()
-    // 下拉手势标记按页签独立，切换后重置
+    // 下拉手势的滚动位置按页签独立，切换后重置
     listScrollYRef.current = 0
-    topDragActiveRef.current = false
     setTab(id)
     if (id != 'mylist') setSubListId(null)
     setReversed(false)
@@ -640,25 +663,18 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
           </TouchableOpacity>
           <LocatePlayingBtn active={list.length > 0 && list.some(m => m.id == currentMusicId)} onPress={() => handleLocate(flatRef, list)} />
         </View>
-        <View style={styles.content} onLayout={e => { listHeightRef.current = e.nativeEvent.layout.height }}>
+        <View
+          style={styles.content}
+          onLayout={e => { listHeightRef.current = e.nativeEvent.layout.height }}
+          {...listPullPanResponder.panHandlers}
+        >
           <FlatList
             ref={flatRef}
             data={list}
             extraData={`${multi}_${selectedIds.size}_${rangeMode}_${reversed}_${visitedTick}`}
             onScroll={e => {
-              // 只有当前可见页签的滚动位置参与「顶部下拉」判定；
-              // 拖动中列表真的滚起来了（手指上滑往下翻）→ 取消顶部下拉标记
-              if (pageTab == tabRef.current) {
-                listScrollYRef.current = e.nativeEvent.contentOffset.y
-                if (e.nativeEvent.contentOffset.y > 1) topDragActiveRef.current = false
-              }
-            }}
-            onScrollBeginDrag={() => {
-              // 原生层发出（绕开 JS 响应者协商，必定可达）：列表置顶时开始拖动 = 顶部下拉
-              if (pageTab == tabRef.current && listScrollYRef.current <= 1) topDragActiveRef.current = true
-            }}
-            onScrollEndDrag={() => {
-              if (pageTab == tabRef.current) handleTopPullEnd()
+              // 只有当前可见页签的滚动位置参与「顶部下拉」判定
+              if (pageTab == tabRef.current) listScrollYRef.current = e.nativeEvent.contentOffset.y
             }}
             scrollEventThrottle={16}
             {...flatListProps}
@@ -699,22 +715,13 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const renderMyListOverview = () => (
     <>
       <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
-      <View style={styles.content}>
+      <View style={styles.content} {...listPullPanResponder.panHandlers}>
         <FlatList
           data={myLists}
           keyExtractor={(item, i) => `${item.id}_${i}`}
           getItemLayout={(_: unknown, i: number) => ({ length: getRowH(), offset: getRowH() * i, index: i })}
           onScroll={e => {
-            if (tabRef.current == 'mylist') {
-              listScrollYRef.current = e.nativeEvent.contentOffset.y
-              if (e.nativeEvent.contentOffset.y > 1) topDragActiveRef.current = false
-            }
-          }}
-          onScrollBeginDrag={() => {
-            if (tabRef.current == 'mylist' && listScrollYRef.current <= 1) topDragActiveRef.current = true
-          }}
-          onScrollEndDrag={() => {
-            if (tabRef.current == 'mylist') handleTopPullEnd()
+            if (tabRef.current == 'mylist') listScrollYRef.current = e.nativeEvent.contentOffset.y
           }}
           scrollEventThrottle={16}
           windowSize={9}
