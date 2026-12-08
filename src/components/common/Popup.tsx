@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
 import { Animated, View, TouchableOpacity, PanResponder } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
+import { AppToastHost } from './AppToast'
 import { Icon } from '@/components/common/Icon'
 import { useKeyboard } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
@@ -61,6 +62,9 @@ export interface PopupProps {
   closeBtn?: boolean
   position?: 'top' | 'left' | 'right' | 'bottom'
   title?: string
+  /** 即开即关（第54轮）：Modal 动画直接置 none，收到命令立即显示/消失。
+   *  「更多」面板与其四个功能弹窗使用——用户要求 0 延迟无动画。 */
+  instant?: boolean
   /** 标题栏下拉关闭：在标题栏区域向下拖动（超过阈值/快滑）即关闭弹窗。
    *  第45轮回撤说明：内容区下拉关闭会让「内容在顶部时的小幅滚动/点击」误关弹窗，
    *  且面板内抢手势会吞掉按钮点击——已整体移除，仅保留标题栏区域的跟手下拉。 */
@@ -81,6 +85,7 @@ export default forwardRef<PopupType, PopupProps>(({
   closeBtn = true,
   position = 'bottom',
   title = '',
+  instant = false,
   onPullClose,
   children,
 }: PopupProps, ref) => {
@@ -219,7 +224,7 @@ export default forwardRef<PopupType, PopupProps>(({
   }, [position, statusBarHeight])
 
   return (
-    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor="rgba(50,50,50,.2)" ref={modalRef}>
+    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor="rgba(50,50,50,.2)" animationType={instant ? 'none' : 'fade'} ref={modalRef}>
       <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
         {/* 第48轮：TWBF 换成「触摸盾」——面板内空白点击由盾层（absoluteFill）消费，
             不会穿透到 Modal 背景层误关；盾层不再包裹 children，
@@ -236,6 +241,9 @@ export default forwardRef<PopupType, PopupProps>(({
           {children}
         </Animated.View>
       </View>
+      {/* 第52轮：toast 弹窗宿主——普通 View（pointerEvents none 不挡操作），
+          挂载在弹窗 Modal 内部，天然盖在弹窗内容之上；挂载期间 screen 宿主自动隐藏 */}
+      <AppToastHost level="popup" />
     </Modal>
   )
 })
