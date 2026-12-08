@@ -46,6 +46,28 @@ export const addDislikeInfo = async(infos: LX.Dislike.DislikeMusicInfo[]) => {
   return dislikeInfo
 }
 
+// 第61轮：移除「拉黑此歌」添加的规则（取消拉黑）。
+// 规则行格式：`name@singer` / `name` / `@singer`；只移除与目标 name+singer
+// 精确匹配的行（拉黑此歌写入的就是这种行），更宽泛的纯歌名/纯歌手规则不动。
+export const removeDislikeInfo = async(infos: LX.Dislike.DislikeMusicInfo[]) => {
+  const normalize = (s?: string) => {
+    return (s ?? '').replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim()
+  }
+  const targets = new Set(infos.map(info => `${normalize(info.name)}${SPLIT_CHAR.DISLIKE_NAME}${normalize(info.singer)}`))
+  const remain = dislikeInfo.rules.split('\n').filter(line => {
+    const t = line.trim()
+    if (!t) return false
+    let [name, singer] = t.split(SPLIT_CHAR.DISLIKE_NAME)
+    name = normalize(name)
+    singer = normalize(singer)
+    const key = `${name}${SPLIT_CHAR.DISLIKE_NAME}${singer}`
+    if (targets.has(key)) return false
+    return true
+  })
+  updateDislikeInfo(remain.join('\n'))
+  return dislikeInfo
+}
+
 export const overwirteDislikeInfo = async(rules: string) => {
   updateDislikeInfo(rules)
   return dislikeInfo
