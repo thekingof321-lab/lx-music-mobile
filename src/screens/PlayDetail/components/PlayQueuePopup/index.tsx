@@ -205,6 +205,42 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     onPanResponderTerminate: (_, g) => tryCloseByPull(g),
   })).current
 
+  // ===== 第90轮：可滚动歌单页（正在播放 / 已试听 / 我的列表子歌单）下拉收起 =====
+  // 第89轮精确回退到 v1.9.67 后用户复测：总览页（内容不满屏、原生不拦截）能用，
+  // 三个可滚动歌单页全部失效。根因：这些页面由 Android 原生 ScrollView 消化触摸，
+  // JS PanResponder 在 capture 阶段也拿不到足够位移就被 terminate（第 81/82/85 轮同款坑）。
+  // 修法：不抢手势、不碰 scrollEnabled，只监听原生必达的 beginDrag/endDrag 事件。
+  // 阈值：overscroll 负位移 ≥14px（≈ touchSlop 2 倍）；若机型不上报负位移，
+  // 退化为「持续拖拽 ≥160ms 且不是明显上滑」判定。纯事件监听，不影响按钮/切页。
+  const nativeTopDragRef = useRef<{ start: number, minOffset: number } | null>(null)
+  const NATIVE_PULL_OVERSCROLL = 14
+  const NATIVE_PULL_MIN_MS = 160
+  const handleSongListScroll = (pageTab: TabId, offset: number) => {
+    if (pageTab != tabRef.current) return
+    listScrollYRef.current = offset
+    if (!nativeTopDragRef.current) return
+    if (offset > 1) {
+      // 列表真的滚起来了（手指上滑翻歌）→ 取消顶部下拉判定
+      nativeTopDragRef.current = null
+    } else if (offset < nativeTopDragRef.current.minOffset) {
+      nativeTopDragRef.current.minOffset = offset
+    }
+  }
+  const handleSongListBeginDrag = (pageTab: TabId) => {
+    if (pageTab != tabRef.current || listScrollYRef.current > 1) return
+    nativeTopDragRef.current = { start: Date.now(), minOffset: Math.min(listScrollYRef.current, 0) }
+  }
+  const handleSongListEndDrag = (pageTab: TabId, e: { nativeEvent?: { velocity?: { y?: number } } }) => {
+    const drag = nativeTopDragRef.current
+    nativeTopDragRef.current = null
+    if (!drag || pageTab != tabRef.current || listScrollYRef.current > 1) return
+    const overscroll = -drag.minOffset
+    const duration = Date.now() - drag.start
+    const vy = e.nativeEvent?.velocity?.y ?? 0
+    const pulledDown = overscroll >= NATIVE_PULL_OVERSCROLL || (duration >= NATIVE_PULL_MIN_MS && vy > -0.3)
+    if (pulledDown) popupRef.current?.setVisible(false)
+  }
+
   // ===== 多选 =====
   const [multi, setMulti] = useState(false)
   const [rangeMode, setRangeMode] = useState(false)
@@ -252,6 +288,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         locateTargetRef.current = null
         clearLocateTimers()
         listScrollYRef.current = 0
+        nativeTopDragRef.current = null
         // 第88轮：修回「播放列表按钮点了弹不出来」——第87轮误删了 setVisible(true)。
         // 宿主 visible=false 时 PopupComp 根本没挂载，popupRef.current 是 null，
         // 单靠 popupRef.current?.setVisible(true) 是静默空操作；必须先 setVisible(true)
@@ -272,6 +309,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
       },
       hide() {
         listScrollYRef.current = 0
+        nativeTopDragRef.current = null
         popupRef.current?.setVisible(false)
       },
     }
@@ -594,6 +632,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     clearLocateTimers()
     // 下拉手势的滚动位置按页签独立，切换后重置
     listScrollYRef.current = 0
+    nativeTopDragRef.current = null
     setTab(id)
     if (id != 'mylist') setSubListId(null)
     setReversed(false)
@@ -666,10 +705,9 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
             ref={flatRef}
             data={list}
             extraData={`${multi}_${selectedIds.size}_${rangeMode}_${reversed}_${visitedTick}`}
-            onScroll={e => {
-              // 只有当前可见页签的滚动位置参与「顶部下拉」判定
-              if (pageTab == tabRef.current) listScrollYRef.current = e.nativeEvent.contentOffset.y
-            }}
+            onScroll={e => handleSongListScroll(pageTab, e.nativeEvent.contentOffset.y)}
+            onScrollBeginDrag={() => handleSongListBeginDrag(pageTab)}
+            onScrollEndDrag={e => handleSongListEndDrag(pageTab, e)}
             scrollEventThrottle={16}
             {...flatListProps}
             renderItem={({ item, index }) => (
