@@ -182,30 +182,17 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const musicAddRef = useRef<MusicAddModalType>(null)
   const musicMultiAddRef = useRef<MusicMultiAddModalType>(null)
 
-  // ===== 第83轮重写：列表顶部「两次轻微下拉」收起面板 =====
-  // 历史教训（第81/82轮）：FlatList 是 Android 原生滚动组件，PanResponder 无论
-  // bubble 还是 capture 阶段都抢不到手势（原生直接接管触摸流并 terminate JS）。
-  // 查 RN Java 源码确认：ReactScrollView.onInterceptTouchEvent 只要原生拦截成功
-  // 就无条件 emitScrollBeginDragEvent，ACTION_UP 无条件 emitScrollEndDragEvent——
-  // 这两个事件走 Java→JS 事件总线，必定可达，且 AOSP ScrollView 对纵向拖动
-  // 超 touchSlop 就拦截（列表在顶部拉不动时同样拦截）。
-  // 判定：beginDrag 时列表已置顶 → 标记「顶部下拉」；拖动期间列表真滚起来了
-  // （手指上滑翻列表，y>1）→ 取消；endDrag 时仍置顶 → 记一次。1 秒内第二次 → 收起。
+  // ===== 第84轮：列表顶部「下拉一次」收起面板（用户改为单次触发）=====
+  // 通道沿用第83轮确认的原生事件（onScrollBeginDrag/EndDrag 必定可达）：
+  // beginDrag 时列表已置顶 → 标记「顶部下拉」；拖动期间列表真滚起来了
+  // （手指上滑翻列表，y>1）→ 取消；endDrag 时仍置顶 → 立即收起面板。
   const listScrollYRef = useRef(0)
-  const lastTopBounceRef = useRef(0)
   const topDragActiveRef = useRef(false)
-  const TOP_BOUNCE_WINDOW_MS = 1000
   const handleTopPullEnd = () => {
     const wasTopPull = topDragActiveRef.current && listScrollYRef.current <= 1
     topDragActiveRef.current = false
     if (!wasTopPull) return
-    const now = Date.now()
-    if (now - lastTopBounceRef.current <= TOP_BOUNCE_WINDOW_MS) {
-      lastTopBounceRef.current = 0
-      popupRef.current?.setVisible(false)
-    } else {
-      lastTopBounceRef.current = now
-    }
+    popupRef.current?.setVisible(false)
   }
 
   // ===== 多选 =====
@@ -254,8 +241,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
       show() {
         locateTargetRef.current = null
         clearLocateTimers()
-        // 每次打开重新计数，避免上次残留的下拉记录误触发收起
-        lastTopBounceRef.current = 0
+        // 清理下拉手势残留标记
         listScrollYRef.current = 0
         topDragActiveRef.current = false
         setTab('playing')
@@ -270,7 +256,6 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         }
       },
       hide() {
-        lastTopBounceRef.current = 0
         listScrollYRef.current = 0
         topDragActiveRef.current = false
         popupRef.current?.setVisible(false)
@@ -589,8 +574,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     // 切页签：作废上一个页签的定位目标，避免定时器把新页签的列表滚到别处
     locateTargetRef.current = null
     clearLocateTimers()
-    // 顶部下拉计数按页签独立，切换后重新计
-    lastTopBounceRef.current = 0
+    // 下拉手势标记按页签独立，切换后重置
     listScrollYRef.current = 0
     topDragActiveRef.current = false
     setTab(id)
