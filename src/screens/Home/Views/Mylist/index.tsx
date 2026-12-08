@@ -8,6 +8,8 @@ import { COMPONENT_IDS } from '@/config/constant'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import type { InitState as CommonState } from '@/store/common/state'
 
+// 第55轮：红线位置（"我的列表"文字中间，屏幕约 29%）= 抽屉左边缘目标，
+// 即抽屉宽度约 71%。上限放大避免封顶（scaleSizeW(400)≈0.83 屏幕宽）
 const MAX_WIDTH = scaleSizeW(400)
 
 export default () => {
@@ -57,7 +59,8 @@ export default () => {
       ref={drawer}
       visibleNavNames={[COMPONENT_IDS.home]}
       // drawerWidth={width}
-      widthPercentage={0.82}
+      // 第55轮：按用户红线（屏幕 29% 处）对齐抽屉左边缘 → 抽屉宽度 71%
+      widthPercentage={0.71}
       widthPercentageMax={MAX_WIDTH}
       drawerPosition={settingState.setting['common.drawerLayoutPosition']}
       renderNavigationView={navigationView}
