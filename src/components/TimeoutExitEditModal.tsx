@@ -1,6 +1,7 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentType } from 'react'
 import { ScrollView, View, TouchableOpacity, Dimensions } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
+import ViewPopup from '@/components/common/ViewPopup'
 import Text from '@/components/common/Text'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import { Icon } from '@/components/common/Icon'
@@ -14,6 +15,7 @@ import {
   startTimeoutExit, stopTimeoutExit, useTimeoutExitTimeInfo,
 } from '@/core/player/timeoutExit'
 import { useI18n } from '@/lang'
+import { detailPopups } from '@/screens/PlayDetail/popupRegistry'
 
 // Popup 的 bottom 容器 maxHeight 为 78%，还要留出标题栏高度，故面板取 70% 屏高
 const PANEL_HEIGHT = Math.round(Dimensions.get('window').height * 0.70)
@@ -126,13 +128,20 @@ export const useTimeInfo = () => {
 
 export interface TimeoutExitEditModalType {
   show: () => void
+  hide: () => void
 }
 
 interface TimeoutExitEditModalProps {
   timeInfo: ReturnType<typeof useTimeInfo>
+  /** 即开即关（第54轮）：Modal 动画 none，0 延迟显示/消失 */
+  instant?: boolean
+  /** 第60轮：渲染为 ViewPopup 纯 View 覆盖层（零原生窗口），需挂在屏幕根组件 */
+  viewMode?: boolean
+  /** 第60轮：注册到 PlayDetail 弹窗注册表 */
+  registerKey?: 'timeout'
 }
 
-export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(({ timeInfo }, ref) => {
+export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(({ timeInfo, instant = false, viewMode = false, registerKey }, ref) => {
   const theme = useTheme()
   const t = useI18n()
   const popupRef = useRef<PopupType>(null)
@@ -152,19 +161,49 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
 
+  // 第56轮：Popup 改常驻挂载，show/hide 同步开关（ref 一直有效，无 rAF 后台竞态）。
+  // visible state 保留供其它逻辑使用。
+  // 第61轮：注册移到 useEffect（useImperativeHandle 工厂在未传 ref 时不执行，
+  // 导致 detailPopups.timeout 永远是 null、面板按钮点了没反应）。
   useImperativeHandle(ref, () => ({
     show() {
       setMode('presets')
       const saved = Number(settingState.setting['player.timeoutExit'])
       const idx = PRESETS.findIndex(p => p.minutes == saved)
       setSelected(idx >= 0 ? idx : 0)
-      if (visible) popupRef.current?.setVisible(true)
-      else {
-        setVisible(true)
-        requestAnimationFrame(() => popupRef.current?.setVisible(true))
-      }
+      setVisible(true)
+      popupRef.current?.setVisible(true)
+    },
+    hide() {
+      popupRef.current?.setVisible(false)
+      setVisible(false)
     },
   }))
+
+  useEffect(() => {
+    if (!registerKey) return
+    const handle: TimeoutExitEditModalType = {
+      show() {
+        setMode('presets')
+        const saved = Number(settingState.setting['player.timeoutExit'])
+        const idx = PRESETS.findIndex(p => p.minutes == saved)
+        setSelected(idx >= 0 ? idx : 0)
+        setVisible(true)
+        popupRef.current?.setVisible(true)
+      },
+      hide() {
+        popupRef.current?.setVisible(false)
+        setVisible(false)
+      },
+    }
+    ;(detailPopups as Record<string, unknown>)[registerKey] = handle
+    return () => {
+      if ((detailPopups as Record<string, unknown>)[registerKey] == handle) {
+        ;(detailPopups as Record<string, unknown>)[registerKey] = null
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registerKey])
 
   const handleClose = () => popupRef.current?.setVisible(false)
 
@@ -198,9 +237,10 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
     applyTimer(total)
   }
 
-  return visible
-    ? (
-      <Popup ref={popupRef} title={t('timeout_exit_title')} position="bottom" onPullClose={handleClose}>
+  // 第60轮：viewMode 时渲染 ViewPopup（零原生窗口）；否则保持 Popup
+  const PopupComp = (viewMode ? ViewPopup : Popup) as ComponentType<any>
+  return (
+      <PopupComp ref={popupRef} title={t('timeout_exit_title')} position="bottom" instant={instant} onPullClose={handleClose}>
         <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
           {/* 状态条 */}
           <View style={styles.statusRow}>
@@ -280,9 +320,8 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
             </TouchableOpacity>
           </View>
         </View>
-      </Popup>
-      )
-    : null
+      </PopupComp>
+  )
 })
 
 const styles = createStyle({
