@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FlatList, TouchableOpacity, View } from 'react-native'
+import { DeviceEventEmitter, FlatList, TouchableOpacity, View } from 'react-native'
 
 import Input from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
+import LocatePlayingBtn from '@/components/common/LocatePlayingBtn'
 import { useTheme } from '@/store/theme/hook'
 import { useMyList } from '@/store/list/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { getListMusics } from '@/utils/listManage'
 import { LIST_IDS } from '@/config/constant'
 import { createStyle } from '@/utils/tools'
-import { handlePlay } from '@/screens/Home/Views/Mylist/MusicList/listAction'
+import { handlePlay, handlePlayLater } from '@/screens/Home/Views/Mylist/MusicList/listAction'
 
 // ===== 我的列表页全局搜索（第49轮） =====
 // 在「我的列表」抽屉顶部加搜索框，搜索范围 = 所有列表（已试听/我的收藏/
 // 待播/临时 + 用户自建列表）里的歌曲，结果点按即播放。
 
-interface SearchItem {
+export interface SearchItem {
   musicInfo: LX.Music.MusicInfo
   listId: string
   listName: string
@@ -33,7 +34,11 @@ const getListName = (id: string, userLists: LX.List.MyListInfo[]) => {
   }
 }
 
-export default ({ onQueryChange }: { onQueryChange: (q: string) => void }) => {
+export default ({ onQueryChange, onLocate }: {
+  onQueryChange: (q: string) => void
+  /** 定位（第53轮）：跳到该歌所在列表并居中定位到该歌（由宿主组件实现） */
+  onLocate: (item: SearchItem) => void
+}) => {
   const theme = useTheme()
   const myList = useMyList()
   const playMusicInfo = usePlayMusicInfo()
@@ -88,7 +93,7 @@ export default ({ onQueryChange }: { onQueryChange: (q: string) => void }) => {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={{ ...styles.container, ...(hasQuery ? styles.containerFilled : null) }}>
       {/* 一行搜索框（第50轮）：高度对齐搜索导航页聚合搜索框；右侧「清除」胶囊边框按钮 */}
       <View style={styles.searchRow}>
         <View style={{ ...styles.searchInputWrap, borderColor: theme['c-border-background'], backgroundColor: theme['c-primary-background-active'] }}>
@@ -120,17 +125,26 @@ export default ({ onQueryChange }: { onQueryChange: (q: string) => void }) => {
                     renderItem={({ item }) => {
                       const active = playMusicInfo?.musicInfo?.id == item.musicInfo.id
                       return (
-                        <TouchableOpacity
-                          activeOpacity={0.7}
+                        <View
                           style={{ ...styles.row, borderBottomColor: theme['c-border-background'] }}
-                          onPress={() => handlePlayItem(item)}
                         >
-                          <View style={styles.rowInfo}>
+                          <TouchableOpacity
+                            style={styles.rowInfo}
+                            activeOpacity={0.7}
+                            onPress={() => handlePlayItem(item)}
+                          >
                             <Text size={14} numberOfLines={1} color={active ? theme['c-primary'] : theme['c-font']}>{item.musicInfo.name}</Text>
                             <Text size={11} numberOfLines={1} color={theme['c-font-label']}>{`${item.musicInfo.singer} · ${item.listName}`}</Text>
-                          </View>
-                          <Icon name={active ? 'volume-higt' : 'play-outline'} size={14} color={theme['c-primary']} />
-                        </TouchableOpacity>
+                          </TouchableOpacity>
+                          {/* 行尾按钮（第53轮）：待播 + 定位（原播放按钮移除，点行本身仍是播放） */}
+                          <TouchableOpacity
+                            hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                            onPress={() => { handlePlayLater(item.listId, item.musicInfo, [], () => {}) }}
+                          >
+                            <Icon name="music_time" size={16} color={theme['c-font-label']} />
+                          </TouchableOpacity>
+                          <LocatePlayingBtn active onPress={() => onLocate(item)} size={18} />
+                        </View>
                       )
                     }}
                   />
@@ -147,6 +161,13 @@ const styles = createStyle({
   container: {
     flexGrow: 0,
     flexShrink: 1,
+  },
+  // 第52轮：有搜索词时结果区撑满整个抽屉（此前 maxHeight 340 封顶，列表下方
+  // 留下大片空白）；结果多时在满屏高度内滚动
+  containerFilled: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
   },
   searchRow: {
     flexDirection: 'row',
@@ -178,8 +199,7 @@ const styles = createStyle({
   results: {
     flexGrow: 1,
     flexShrink: 1,
-    // 第50轮：结果列表高度封顶，不再撑满整个抽屉（此前巨大空白区域）
-    maxHeight: 340,
+    minHeight: 0,
   },
   row: {
     flexDirection: 'row',
@@ -192,8 +212,7 @@ const styles = createStyle({
   rowInfo: {
     flex: 1,
     gap: 2,
-  },
-  tip: {
+  },  tip: {
     textAlign: 'center',
     marginTop: 30,
   },
