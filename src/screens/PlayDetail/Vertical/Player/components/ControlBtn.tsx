@@ -1,20 +1,13 @@
-import { useRef, useState } from 'react'
+import { useMemo } from 'react'
 import { TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
-import Popup, { type PopupType } from '@/components/common/Popup'
-import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
-// import { useIsPlay } from '@/store/player/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
-import playerState from '@/store/player/state'
-import commonState from '@/store/common/state'
-import { pushMVScreen } from '@/navigation/navigation'
 import { createStyle } from '@/utils/tools'
 import { useWindowSize } from '@/utils/hooks'
 import { BTN_WIDTH } from './MoreBtn/Btn'
-import { useMemo } from 'react'
-import SettingVolume from '@/screens/PlayDetail/components/SettingPopup/settings/SettingVolume'
+import { detailPopups } from '../../../popupRegistry'
 
 const PrevBtn = ({ size }: { size: number }) => {
   const theme = useTheme()
@@ -49,59 +42,25 @@ const TogglePlayBtn = ({ size }: { size: number }) => {
   )
 }
 
-/** MV 入口（第45轮）：竖排两点图标，位于下一首按钮右边；点击弹出上拉卡片，卡片内有 MV 图标+文字说明 */
-const MVBtn = ({ size }: { size: number }) => {
+/** 两点入口（第45轮首版；第60轮重构）：
+ *  面板与功能弹窗已整体迁出到屏幕根组件（Vertical/index + popupRegistry），
+ *  全部改为 ViewPopup 纯 View 覆盖层（零原生窗口）——根治切后台后幽灵窗口
+ *  吞触摸/弹窗叠加卡死，且开关零窗口开销（消除硬直）。本组件只保留两点按钮。 */
+const MVBtn = () => {
   const theme = useTheme()
-  const popupRef = useRef<PopupType>(null)
-  const [visible, setVisible] = useState(false)
-
-  const show = () => {
-    if (visible) popupRef.current?.setVisible(true)
-    else {
-      setVisible(true)
-      requestAnimationFrame(() => popupRef.current?.setVisible(true))
-    }
-  }
-  const hide = () => popupRef.current?.setVisible(false)
-
-  const handleOpenMV = () => {
-    hide()
-    const mi = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfo | null
-    if (!mi) return
-    const keyword = `${mi.name} ${mi.singer}`.trim()
-    const componentId = commonState.componentIds.playDetail
-    if (!componentId) return
-    pushMVScreen(componentId, keyword)
-  }
 
   return (
-    <>
-      {/* 竖排两点：独立窄容器贴近右缘（不占用三键的大热区） */}
-      <TouchableOpacity style={styles.mvBtnWrap} activeOpacity={0.5} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} onPress={show}>
-        <View style={styles.dots}>
-          <View style={{ ...styles.dot, backgroundColor: theme['c-button-font'] }} />
-          <View style={{ ...styles.dot, backgroundColor: theme['c-button-font'] }} />
-        </View>
-      </TouchableOpacity>
-      {visible
-        ? (
-            <Popup ref={popupRef} title="" onPullClose={hide}>
-              <View style={styles.mvCard}>
-                {/* 总音量（第50轮挪位）：与 MV 同属一个版块，放在 MV 入口上方 */}
-                <View style={styles.mvVolume}>
-                  <SettingVolume />
-                </View>
-                <TouchableOpacity style={styles.mvItem} activeOpacity={0.7} onPress={handleOpenMV}>
-                  <View style={{ ...styles.mvBadge, backgroundColor: theme['c-primary'] }}>
-                    <Text size={15} color="#FFFFFF" style={styles.mvBadgeText}>MV</Text>
-                  </View>
-                  <Text size={13} color={theme['c-font']}>MV</Text>
-                </TouchableOpacity>
-              </View>
-            </Popup>
-          )
-        : null}
-    </>
+    <TouchableOpacity
+      style={styles.mvBtnWrap}
+      activeOpacity={0.5}
+      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+      onPress={() => detailPopups.panel?.show()}
+    >
+      <View style={styles.dots}>
+        <View style={{ ...styles.dot, backgroundColor: theme['c-button-font'] }} />
+        <View style={{ ...styles.dot, backgroundColor: theme['c-button-font'] }} />
+      </View>
+    </TouchableOpacity>
   )
 }
 
@@ -130,7 +89,7 @@ export default () => {
       </View>
       {/* MV 两点按钮：绝对定位贴右缘（不参与 flex 布局） */}
       <View style={styles.mvAbsolute} pointerEvents="box-none">
-        <MVBtn size={size} />
+        <MVBtn />
       </View>
     </View>
   )
@@ -143,11 +102,8 @@ const styles = createStyle({
     alignItems: 'center',
     flexGrow: 1,
     flexShrink: 1,
-    // 第46轮：去掉整体 padding，两点按钮贴右缘；三键主区自动居中
     paddingVertical: 22,
-    // backgroundColor: 'rgba(0, 0, 0, .1)',
   },
-  // 三键主区：与原版（无 MV 按钮）相同的均匀居中布局
   mainControls: {
     flex: 1,
     flexDirection: 'row',
@@ -157,8 +113,6 @@ const styles = createStyle({
   cotrolBtn: {
     justifyContent: 'center',
     alignItems: 'center',
-
-    // backgroundColor: '#ccc',
     shadowOpacity: 1,
     textShadowRadius: 1,
   },
@@ -167,7 +121,6 @@ const styles = createStyle({
     alignItems: 'center',
     gap: 3,
   },
-  // 两点按钮：绝对定位贴右缘（第47轮，垂直居中由 top/bottom 0 + justifyContent 完成）
   mvAbsolute: {
     position: 'absolute',
     right: 2,
@@ -175,7 +128,6 @@ const styles = createStyle({
     bottom: 0,
     justifyContent: 'center',
   },
-  // 两点按钮专属窄容器
   mvBtnWrap: {
     width: 34,
     justifyContent: 'center',
@@ -185,31 +137,5 @@ const styles = createStyle({
     width: 5,
     height: 5,
     borderRadius: 3,
-  },
-  mvCard: {
-    flexDirection: 'column',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 14,
-    paddingTop: 16,
-    paddingBottom: 30,
-  },
-  mvVolume: {
-    width: '100%',
-    paddingHorizontal: 24,
-  },
-  mvItem: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  mvBadge: {
-    width: 56,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mvBadgeText: {
-    fontWeight: '700',
   },
 })
