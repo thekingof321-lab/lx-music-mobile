@@ -1,6 +1,8 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, type ComponentType } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 import Popup, { type PopupType, type PopupProps } from '@/components/common/Popup'
+import ViewPopup from '@/components/common/ViewPopup'
+import { detailPopups } from '../../popupRegistry'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
@@ -8,62 +10,84 @@ import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
-import SettingVolume from './settings/SettingVolume'
 import SettingPlaybackRate from './settings/SettingPlaybackRate'
 import SettingLrcFontSize from './settings/SettingLrcFontSize'
 import SettingLrcAlign from './settings/SettingLrcAlign'
 
 export interface SettingPopupProps extends Omit<PopupProps, 'children'> {
   direction: 'vertical' | 'horizontal'
+  /** 第60轮：渲染为 ViewPopup 纯 View 覆盖层（零原生窗口），需挂在屏幕根组件 */
+  viewMode?: boolean
+  /** 第60轮：注册到 PlayDetail 弹窗注册表 */
+  registerKey?: 'setting'
 }
 
 export interface SettingPopupType {
   show: () => void
+  hide: () => void
 }
 
-export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...props }, ref) => {
-  const [visible, setVisible] = useState(false)
+export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, viewMode = false, registerKey, ...props }, ref) => {
   const popupRef = useRef<PopupType>(null)
   // console.log('render import export')
   const t = useI18n()
   const theme = useTheme()
 
+  // 第56轮：改常驻挂载（去掉 visible 条件渲染）。条件挂载会让每次打开都新建原生
+  // Dialog、关闭即销毁——频繁切换 + fade 动画导致窗口栈错乱卡死；且 show() 里
+  // setVisible(true) 是异步的，同一 tick 内 popupRef 还是 null，需点两次才打开。
+  // 常驻挂载后 ref 一直有效，开关只走 Modal visible，原生窗口只创建一次。
+  // 第61轮：注册移到 useEffect（useImperativeHandle 工厂在未传 ref 时不执行，
+  // 导致 detailPopups.setting 永远是 null、面板按钮点了没反应）。
   useImperativeHandle(ref, () => ({
     show() {
-      if (visible) popupRef.current?.setVisible(true)
-      else {
-        setVisible(true)
-        requestAnimationFrame(() => {
-          popupRef.current?.setVisible(true)
-        })
-      }
+      popupRef.current?.setVisible(true)
+    },
+    hide() {
+      popupRef.current?.setVisible(false)
     },
   }))
 
+  useEffect(() => {
+    if (!registerKey) return
+    const handle: SettingPopupType = {
+      show() {
+        popupRef.current?.setVisible(true)
+      },
+      hide() {
+        popupRef.current?.setVisible(false)
+      },
+    }
+    ;(detailPopups as Record<string, unknown>)[registerKey] = handle
+    return () => {
+      if ((detailPopups as Record<string, unknown>)[registerKey] == handle) {
+        ;(detailPopups as Record<string, unknown>)[registerKey] = null
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registerKey])
 
+
+  // 第60轮：viewMode 时渲染 ViewPopup（零原生窗口）；否则保持 Popup（横屏等场景）
+  const PopupComp = (viewMode ? ViewPopup : Popup) as ComponentType<any>
   return (
-    visible
-      ? (
-        <Popup ref={popupRef} title={t('play_detail_setting_title')} onPullClose={() => popupRef.current?.setVisible(false)} {...props}>
-          <ScrollView>
-            <>
-              <SettingLyricProgress />
-              <SettingVolume />
-              <SettingPlaybackRate />
-              <SettingLrcFontSize direction={direction} />
-              <SettingLrcAlign />
-            </>
-          </ScrollView>
-          {/* 底部收起面板栏（第47轮） */}
-          <View style={{ ...styles.footerBar, borderTopColor: 'rgba(128,128,128,0.2)' }}>
-            <TouchableOpacity activeOpacity={0.7} style={styles.footerCollapse} onPress={() => popupRef.current?.setVisible(false)}>
-              <Icon name="chevron-right" size={14} color={theme['c-font-label']} style={{ transform: [{ rotate: '90deg' }] }} />
-              <Text size={12} color={theme['c-font-label']}>收起面板</Text>
-            </TouchableOpacity>
-          </View>
-        </Popup>
-        )
-      : null
+    <PopupComp ref={popupRef} title={t('play_detail_setting_title')} onPullClose={() => popupRef.current?.setVisible(false)} {...props}>
+      <ScrollView>
+        <>
+          <SettingLyricProgress />
+          <SettingPlaybackRate />
+          <SettingLrcFontSize direction={direction} />
+          <SettingLrcAlign />
+        </>
+      </ScrollView>
+      {/* 底部收起面板栏（第47轮） */}
+      <View style={{ ...styles.footerBar, borderTopColor: 'rgba(128,128,128,0.2)' }}>
+        <TouchableOpacity activeOpacity={0.7} style={styles.footerCollapse} onPress={() => popupRef.current?.setVisible(false)}>
+          <Icon name="chevron-right" size={14} color={theme['c-font-label']} style={{ transform: [{ rotate: '90deg' }] }} />
+          <Text size={12} color={theme['c-font-label']}>收起面板</Text>
+        </TouchableOpacity>
+      </View>
+    </PopupComp>
   )
 })
 
