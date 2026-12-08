@@ -1,31 +1,39 @@
 import { useRef } from 'react'
-import { TouchableOpacity, View } from 'react-native'
+import { PanResponder, TouchableOpacity, View } from 'react-native'
 import { createStyle } from '@/utils/tools'
 import PlayModeBtn from './PlayModeBtn'
 import MusicAddBtn from './MusicAddBtn'
 import DesktopLyricBtn from './DesktopLyricBtn'
 import CommentBtn from './CommentBtn'
-import PlayQueuePopup, { QueueIcon, type PlayQueuePopupType } from '@/screens/PlayDetail/components/PlayQueuePopup'
+import { QueueIcon } from '@/screens/PlayDetail/components/PlayQueuePopup'
+import { detailPopups } from '../../../../popupRegistry'
 import { useTheme } from '@/store/theme/hook'
 import { BTN_WIDTH, BTN_ICON_SIZE } from './Btn'
 
 const QueueBtn = () => {
   const theme = useTheme()
-  const popupRef = useRef<PlayQueuePopupType>(null)
+  // 第81轮：上滑打开播放列表。阈值 10px（远小于常规 20-30px），
+  // 外层 View 用负 margin + padding 把可滑区域向外扩一圈，视觉占位不变。
+  const swipePan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy < -10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.1,
+    onPanResponderRelease: (_, g) => {
+      if (g.dy < -10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.1) detailPopups.queue?.show()
+    },
+  })).current
+
   return (
-    <>
-      {/* hitSlop 扩大可触发热区（第45轮：用户反馈按钮经常点不中） */}
+    /* 第60轮：播放列表弹窗迁到屏幕根组件（ViewPopup 零原生窗口），这里只留按钮 */
+    <View style={styles.queueSwipeWrap} {...swipePan.panHandlers}>
       <TouchableOpacity
         style={{ ...styles.cotrolBtn, width: BTN_WIDTH, height: BTN_WIDTH }}
         activeOpacity={0.5}
-        hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+        hitSlop={{ top: 20, bottom: 20, left: 18, right: 18 }}
         delayPressIn={0}
-        onPress={() => popupRef.current?.show()}
+        onPress={() => detailPopups.queue?.show()}
       >
         <QueueIcon color={theme['c-font-label']} size={BTN_ICON_SIZE} />
       </TouchableOpacity>
-      <PlayQueuePopup ref={popupRef} />
-    </>
+    </View>
   )
 }
 
@@ -55,5 +63,14 @@ const styles = createStyle({
     alignItems: 'center',
     shadowOpacity: 1,
     textShadowRadius: 1,
+  },
+  queueSwipeWrap: {
+    // 负 margin 抵消 padding：视觉尺寸不变，但可触摸/可上滑范围上下各扩 12px、左右各扩 10px
+    marginVertical: -12,
+    marginHorizontal: -10,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 })
