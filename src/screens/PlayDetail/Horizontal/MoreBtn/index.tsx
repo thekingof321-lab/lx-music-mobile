@@ -1,5 +1,5 @@
 import { createStyle } from '@/utils/tools'
-import { TouchableOpacity, View } from 'react-native'
+import { PanResponder, TouchableOpacity, View } from 'react-native'
 import { useRef } from 'react'
 import PlayModeBtn from './PlayModeBtn'
 import MusicAddBtn from './MusicAddBtn'
@@ -11,11 +11,20 @@ import { scaleSizeW } from '@/utils/pixelRatio'
 const QueueBtn = () => {
   const theme = useTheme()
   const popupRef = useRef<PlayQueuePopupType>(null)
+  // 第81轮：与竖屏一致——上滑 10px 即可打开播放列表，外层 View 扩大可滑区域
+  const swipePan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy < -10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.1,
+    onPanResponderRelease: (_, g) => {
+      if (g.dy < -10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.1) popupRef.current?.show()
+    },
+  })).current
   return (
     <>
-      <TouchableOpacity style={styles.queueBtn} activeOpacity={0.5} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} delayPressIn={0} onPress={() => popupRef.current?.show()}>
-        <QueueIcon color={theme['c-font-label']} size={scaleSizeW(22)} />
-      </TouchableOpacity>
+      <View style={styles.queueSwipeWrap} {...swipePan.panHandlers}>
+        <TouchableOpacity style={styles.queueBtn} activeOpacity={0.5} hitSlop={{ top: 18, bottom: 18, left: 18, right: 18 }} delayPressIn={0} onPress={() => popupRef.current?.show()}>
+          <QueueIcon color={theme['c-font-label']} size={scaleSizeW(22)} />
+        </TouchableOpacity>
+      </View>
       <PlayQueuePopup ref={popupRef} />
     </>
   )
@@ -51,5 +60,11 @@ const styles = createStyle({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 4,
+  },
+  queueSwipeWrap: {
+    marginVertical: -10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 })
