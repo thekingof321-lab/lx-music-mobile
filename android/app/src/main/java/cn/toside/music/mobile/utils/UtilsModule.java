@@ -60,6 +60,21 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     listenerCount += 1;
   }
 
+  /** 旋转锁定（第54轮）：MV 页锁定竖屏，离开时恢复跟随系统。
+   *  portrait=true 强制竖屏；false 恢复 FULL_SENSOR（跟随传感器全方向）。 */
+  @ReactMethod
+  public void setScreenOrientation(boolean portrait) {
+    Activity currentActivity = getCurrentActivity();
+    if (currentActivity == null) return;
+    currentActivity.runOnUiThread(() -> {
+      try {
+        currentActivity.setRequestedOrientation(portrait
+          ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+          : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+      } catch (Exception ignored) {}
+    });
+  }
+
   @ReactMethod
   public void removeListeners(Integer count) {
     listenerCount -= count;
