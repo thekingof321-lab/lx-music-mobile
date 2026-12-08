@@ -7,6 +7,7 @@ import initPlayer from './player'
 import dataInit from './dataInit'
 import initSync from './sync'
 import initCommonState from './common'
+import initLockScreen from '@/core/lockScreen'
 import { initDeeplink } from './deeplink'
 import { setApiSource } from '@/core/apiSource'
 import { applySoundEffect } from '@/core/soundEffect'
@@ -68,6 +69,8 @@ export default async() => {
   bootLog('Data inited.')
   await initCommonState(setting)
   bootLog('Common State inited.')
+  initLockScreen()
+  bootLog('Lock screen player inited.')
 
   void initSync(setting)
   bootLog('Sync inited.')
