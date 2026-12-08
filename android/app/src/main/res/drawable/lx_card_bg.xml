@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 第80轮：还原 v1.9.56 的玻璃底板兜底色（模糊底图未就绪时先铺一层，保证不露白） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="22dp" />
+    <solid android:color="#59101018" />
+</shape>
