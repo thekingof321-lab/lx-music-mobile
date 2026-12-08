@@ -182,29 +182,41 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const musicAddRef = useRef<MusicAddModalType>(null)
   const musicMultiAddRef = useRef<MusicMultiAddModalType>(null)
 
-  // ===== 第81轮：列表顶部「两次轻微下拉」收起面板 =====
-  // 用户描述：列表滚到第一首置顶时继续向下拽，会有轻微橡皮筋位移（像被拽住只能动一点点）。
-  // 记录第一次这种「顶部下拉回弹」，1 秒内第二次即收起面板。
-  // 只在「列表在顶部 + 向下 + 纵向占优 + 位移>6px」时由内容层接管手势；
+  // ===== 第82轮重写：列表顶部「两次轻微下拉」收起面板 =====
+  // 第81轮失败根因：用 bubble 阶段 onMoveShouldSetPanResponder 抢 FlatList 手势，
+  // Android 原生滚动组件直接接管触摸流并 terminate JS 手势（同第44轮 PagerView 坑），
+  // release 根本不触发，计数永远记不上。
+  // 修法（对齐第20/27条已验证模式）：capture 阶段抢 + 抢到后临时 scrollEnabled=false，
+  // 松手/被终止时恢复。只认「列表置顶 + 向下 + 纵向占优 + dy>6px」，
   // 点击、正常上下滚动、左右切页均不受影响。
   const listScrollYRef = useRef(0)
   const lastTopBounceRef = useRef(0)
   const bounceY = useRef(new Animated.Value(0)).current
+  const [dragLock, setDragLock] = useState(false)
+  const dragLockGrantedRef = useRef(false)
+  const dragLockRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const TOP_BOUNCE_WINDOW_MS = 1000
   const TOP_BOUNCE_DY = 6
-  const isTopBounce = (g: { dy: number, dx: number }) => g.dy > TOP_BOUNCE_DY && g.dy > Math.abs(g.dx) * 1.3
+  const isTopBounce = (g: { dy: number, dx: number }) => g.dy > TOP_BOUNCE_DY && g.dy > Math.abs(g.dx) * 1.2
   const listBouncePanResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => {
+    onMoveShouldSetPanResponderCapture: (_, g) => {
       if (listScrollYRef.current > 1) return false
       return isTopBounce(g)
     },
-    onPanResponderGrant: () => { bounceY.setValue(0) },
+    onPanResponderGrant: () => {
+      dragLockGrantedRef.current = true
+      if (dragLockRestoreTimerRef.current) { clearTimeout(dragLockRestoreTimerRef.current); dragLockRestoreTimerRef.current = null }
+      bounceY.setValue(0)
+      setDragLock(true)
+    },
     onPanResponderMove: (_, g) => {
       // 自己补一个「微小位移」反馈（最多 5px），对齐用户描述的系统橡皮筋观感
       bounceY.setValue(Math.min(Math.max(g.dy, 0) * 0.15, 5))
     },
     onPanResponderRelease: (_, g) => {
+      dragLockGrantedRef.current = false
       Animated.spring(bounceY, { toValue: 0, speed: 30, bounciness: 3, useNativeDriver: true }).start()
+      setDragLock(false)
       if (listScrollYRef.current > 1 || !isTopBounce(g)) return
       const now = Date.now()
       if (now - lastTopBounceRef.current <= TOP_BOUNCE_WINDOW_MS) {
@@ -215,7 +227,15 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
       }
     },
     onPanResponderTerminate: () => {
+      // 被原生终止时不立即解锁（release 可能马上回来重新抢），延迟 250ms 兜底恢复，
+      // 防止「列表再也滚不动」的卡死
+      dragLockGrantedRef.current = false
       Animated.spring(bounceY, { toValue: 0, speed: 30, bounciness: 3, useNativeDriver: true }).start()
+      if (dragLockRestoreTimerRef.current) clearTimeout(dragLockRestoreTimerRef.current)
+      dragLockRestoreTimerRef.current = setTimeout(() => {
+        if (!dragLockGrantedRef.current) setDragLock(false)
+        dragLockRestoreTimerRef.current = null
+      }, 250)
     },
   })).current
 
@@ -269,6 +289,8 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         lastTopBounceRef.current = 0
         listScrollYRef.current = 0
         bounceY.setValue(0)
+        dragLockGrantedRef.current = false
+        setDragLock(false)
         setTab('playing')
         setSubListId(null)
         setReversed(false)
@@ -284,6 +306,8 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         lastTopBounceRef.current = 0
         listScrollYRef.current = 0
         bounceY.setValue(0)
+        dragLockGrantedRef.current = false
+        setDragLock(false)
         popupRef.current?.setVisible(false)
       },
     }
@@ -603,6 +627,8 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     // 顶部下拉计数按页签独立，切换后重新计
     lastTopBounceRef.current = 0
     listScrollYRef.current = 0
+    dragLockGrantedRef.current = false
+    setDragLock(false)
     setTab(id)
     if (id != 'mylist') setSubListId(null)
     setReversed(false)
@@ -679,6 +705,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
               // 只有当前可见页签的滚动位置参与「顶部下拉」判定
               if (pageTab == tabRef.current) listScrollYRef.current = e.nativeEvent.contentOffset.y
             }}
+            scrollEnabled={!dragLock}
             scrollEventThrottle={16}
             {...flatListProps}
             renderItem={({ item, index }) => (
@@ -726,6 +753,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
           onScroll={e => {
             if (tabRef.current == 'mylist') listScrollYRef.current = e.nativeEvent.contentOffset.y
           }}
+          scrollEnabled={!dragLock}
           scrollEventThrottle={16}
           windowSize={9}
           renderItem={({ item }) => (
