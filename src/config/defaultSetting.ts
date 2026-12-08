@@ -18,6 +18,8 @@ const defaultSetting: LX.AppSetting = {
   'common.isSaveLog': true,
   // 刷歌时混入收藏歌曲（≤5%，一天内不重复）（第60轮）
   'common.shuageMixLove': true,
+  // 锁屏播放器卡片（第65轮）：默认开启，需悬浮窗权限才能弹出卡片
+  'common.lockScreenPlayer': true,
 
   'player.startupAutoPlay': false,
   'player.startupPushPlayDetailScreen': false,
