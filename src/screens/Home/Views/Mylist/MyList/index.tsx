@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { DeviceEventEmitter } from 'react-native'
 
 import ListMenu, { type ListMenuType } from './ListMenu'
 import ListNameEdit, { type ListNameEditType } from './ListNameEdit'
 import List from './List'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
-import MyListSearch from './MyListSearch'
+import MyListSearch, { type SearchItem } from './MyListSearch'
 import { handleRemove, handleSync } from './listAction'
 import ListMusicSort, { type ListMusicSortType } from './ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
@@ -19,6 +20,14 @@ export default () => {
   const listMusicSortRef = useRef<ListMusicSortType>(null)
   const duplicateMusicRef = useRef<DuplicateMusicType>(null)
   const listImportExportRef = useRef<ListImportExportType>(null)
+
+  // 搜索结果「定位」（第53轮）：切到该歌所在列表并居中定位——
+  // 通过 DeviceEventEmitter 通知 MusicList（宿主页持有列表视图 ref），
+  // 同时关闭抽屉让用户看到定位结果
+  const handleLocateSong = (item: SearchItem) => {
+    global.app_event.changeLoveListVisible(false)
+    DeviceEventEmitter.emit('mylist_locate_song', { listId: item.listId, musicId: item.musicInfo.id })
+  }
 
   useEffect(() => {
     let isInited = false
@@ -41,7 +50,7 @@ export default () => {
     visible
       ? <>
           {/* 全局搜索框（第49轮）：搜索所有列表中的歌曲；输入后抽屉内容切换为搜索结果 */}
-          <MyListSearch onQueryChange={setSearchText} />
+          <MyListSearch onQueryChange={setSearchText} onLocate={handleLocateSong} />
           {searchText
             ? null
             : <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />}
