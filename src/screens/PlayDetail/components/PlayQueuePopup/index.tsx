@@ -316,17 +316,23 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         locateTargetRef.current = null
         clearLocateTimers()
         resetPullState()
-        // 第87轮：用户改为每次唤起都回到第一个标签（正在播放）——
-        // 标签文字/下划线/列表内容全部归零，从根上杜绝「标签亮了但内容不对」
+        // 第88轮：修回「播放列表按钮点了弹不出来」——第87轮误删了 setVisible(true)。
+        // 宿主 visible=false 时 PopupComp 根本没挂载，popupRef.current 是 null，
+        // 单靠 popupRef.current?.setVisible(true) 是静默空操作；必须先 setVisible(true)
+        // 挂载，再在下一帧调用它的 setVisible(true) 打开。
+        // 每次唤起固定回到第一个标签（正在播放）：pager 重挂载天然归位页 0，
+        // scrollX 归零让下划线同步，标签/下划线/列表内容三者一致。
         setTab('playing')
         setSubListId(null)
         setReversed(false)
         exitMulti()
-        // pager 关闭时被卸载，重新挂载天然回到页 0（正在播放）；
-        // scrollX 必须同步归零，否则下划线还停在上次的页签下
         scrollX.setValue(0)
         setTick(v => v + 1)
-        popupRef.current?.setVisible(true)
+        if (visibleRef.current) popupRef.current?.setVisible(true)
+        else {
+          setVisible(true)
+          requestAnimationFrame(() => popupRef.current?.setVisible(true))
+        }
       },
       hide() {
         resetPullState()
