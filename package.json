@@ -1,7 +1,7 @@
 {
   "name": "lx-music-mobile",
-  "version": "1.9.35",
-  "versionCode": 112,
+  "version": "1.9.63",
+  "versionCode": 207,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",
@@ -26,23 +26,12 @@
     "node": ">= 18",
     "npm": ">= 8.5.2"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/lyswhut/lx-music-mobile.git"
-  },
   "keywords": [
     "music-player",
     "react-native-app"
   ],
-  "author": {
-    "name": "lyswhut",
-    "email": "lyswhut@qq.com"
-  },
+  "author": "Linda",
   "license": "Apache-2.0",
-  "bugs": {
-    "url": "https://github.com/lyswhut/lx-music-mobile/issues"
-  },
-  "homepage": "https://github.com/lyswhut/lx-music-mobile#readme",
   "dependencies": {
     "@craftzdog/react-native-buffer": "^6.1.2",
     "@react-native-async-storage/async-storage": "~2.1.2",
