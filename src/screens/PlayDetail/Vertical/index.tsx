@@ -52,7 +52,8 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   // 下滑返回（第47轮再分区）：用户明确要求「进度条这一区域向下滑就返回」。
   // 允许区域扩大到屏幕下 42%（约 58% 高度以下），完整覆盖进度条+控制键；
-  // 封面/歌词内容区（58% 以上）仍彻底取消，避免内容区误触。
+  // 第85轮：应用户要求封面页（页0）整页恢复下滑返回（含封面图区），
+  // 歌词页（页1）因歌词可滚动、左滑切页，仍仅底部区域。
   // 第49轮：进度条触摸区自己抢占了手势（PreassBar capture），页面手势轮不到，
   // 由 PreassBar 检测竖向意图后把拖动过程原样转发回来（onVerticalDrag/onVerticalEnd），
   // 与页面自身的下滑手势走同一套「跟手位移 + 松手判定」逻辑。
@@ -81,25 +82,34 @@ export default memo(({ componentId }: { componentId: string }) => {
   const handleProgressVEnd = (dy: number, vy: number) => {
     runSwipeRelease(dy, vy)
   }
+  // 第85轮：拖动期间临时锁住 PagerView 滑动（陷阱27同款修法）——
+  // 封面区在 PagerView 内，下滑时手轻微左右晃会被 PagerView 原生拦截并 terminate JS 手势
+  const [pagerScrollLocked, setPagerScrollLocked] = useState(false)
   const panResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => {
       // 有弹窗打开时（如音效/定时/播放器设置）绝不抢，避免弹窗内滚动手势被吃掉
       if (isAnyPopupOpen()) return false
       const winHeight = windowSizeTools.getSize().height
       const inBottomBar = g.y0 > winHeight * 0.58
-      if (!inBottomBar) return false
+      // 第85轮：封面页（页0）整页可下滑返回（含封面图区，用户要求）；
+      // 歌词页（页1）因歌词可滚动且左滑切页，仍仅限底部控制区
+      const isCoverPage = pageIndexRef.current == 0
+      if (!inBottomBar && !isCoverPage) return false
       return g.dy > 3 && g.dy > Math.abs(g.dx)
     },
     onPanResponderGrant: () => {
       translateY.setValue(0)
+      setPagerScrollLocked(true)
     },
     onPanResponderMove: (_, g) => {
       if (g.dy > 0) translateY.setValue(g.dy)
     },
     onPanResponderRelease: (_, g) => {
+      setPagerScrollLocked(false)
       runSwipeRelease(g.dy, g.vy)
     },
     onPanResponderTerminate: () => {
+      setPagerScrollLocked(false)
       Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
     },
   })).current
@@ -154,6 +164,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         <PagerView
           onPageSelected={onPageSelected}
           // onPageScrollStateChanged={onPageScrollStateChanged}
+          scrollEnabled={!pagerScrollLocked}
           style={styles.pagerView}
         >
           <View collapsable={false}>
