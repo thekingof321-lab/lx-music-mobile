@@ -84,29 +84,51 @@ export default memo(({ componentId }: { componentId: string }) => {
   }
   // 第85轮：拖动期间临时锁住 PagerView 滑动（陷阱27同款修法）——
   // 封面区在 PagerView 内，下滑时手轻微左右晃会被 PagerView 原生拦截并 terminate JS 手势
-  // 第86轮修断触：grant 后锁还没渲染落地就被 PagerView terminate，terminate 里立即
-  // 解锁又把没落地的锁抵消掉 → claim/terminate 死循环，表现为「滑一点就断触回弹」。
-  // 现在 terminate 不立即解锁（300ms 无新 grant 才兜底解锁），并拒绝终止请求，
-  // 让第一次 claim 就能稳定跟手。
+  // 第87轮修快滑断触：锁在 grant 时才安排，渲染落地要 1-2 帧，快速下滑时 PagerView
+  // 在锁落地前就拦截并 terminate → 画面跟了一小段就回弹。现在改为**触摸开始（封面页）
+  // 就安排锁**——PagerView 的拦截判定需要累计横向位移，锁几乎总能先落地；
+  // move 一旦判定横向意图（左滑进歌词页）立即解锁恢复翻页；200ms 内没有 claim
+  // （单击歌名/歌手标签等）自动解锁兜底。
   const [pagerScrollLocked, setPagerScrollLocked] = useState(false)
+  const pagerLockRef = useRef(false)
   const pagerLockGrantedRef = useRef(false)
   const pagerLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const setPagerLock = (v: boolean) => {
-    pagerLockGrantedRef.current = v
-    if (v && pagerLockTimerRef.current) {
+  const setPagerLockState = (v: boolean) => {
+    if (pagerLockRef.current == v) return
+    pagerLockRef.current = v
+    setPagerScrollLocked(v)
+  }
+  const armPagerLock = (autoUnlockMs: number) => {
+    pagerLockGrantedRef.current = false
+    setPagerLockState(true)
+    if (pagerLockTimerRef.current) clearTimeout(pagerLockTimerRef.current)
+    pagerLockTimerRef.current = setTimeout(() => {
+      if (!pagerLockGrantedRef.current) setPagerLockState(false)
+      pagerLockTimerRef.current = null
+    }, autoUnlockMs)
+  }
+  const grantPagerLock = () => {
+    pagerLockGrantedRef.current = true
+    if (pagerLockTimerRef.current) {
       clearTimeout(pagerLockTimerRef.current)
       pagerLockTimerRef.current = null
     }
-    setPagerScrollLocked(v)
+    setPagerLockState(true)
   }
-  const schedulePagerUnlock = () => {
-    if (pagerLockTimerRef.current) clearTimeout(pagerLockTimerRef.current)
-    pagerLockTimerRef.current = setTimeout(() => {
-      if (!pagerLockGrantedRef.current) setPagerScrollLocked(false)
+  const releasePagerLock = () => {
+    pagerLockGrantedRef.current = false
+    if (pagerLockTimerRef.current) {
+      clearTimeout(pagerLockTimerRef.current)
       pagerLockTimerRef.current = null
-    }, 300)
+    }
+    setPagerLockState(false)
   }
   const panResponder = useRef(PanResponder.create({
+    // 触摸开始（封面页）即安排锁，抢在 PagerView 原生拦截判定之前；歌词页不锁
+    onStartShouldSetPanResponderCapture: () => {
+      if (pageIndexRef.current == 0 && !isAnyPopupOpen()) armPagerLock(200)
+      return false
+    },
     onMoveShouldSetPanResponderCapture: (_, g) => {
       // 有弹窗打开时（如音效/定时/播放器设置）绝不抢，避免弹窗内滚动手势被吃掉
       if (isAnyPopupOpen()) return false
@@ -116,24 +138,30 @@ export default memo(({ componentId }: { componentId: string }) => {
       // 歌词页（页1）因歌词可滚动且左滑切页，仍仅限底部控制区
       const isCoverPage = pageIndexRef.current == 0
       if (!inBottomBar && !isCoverPage) return false
+      // 横向意图（左滑进歌词页）：立即解锁，把手势还给翻页
+      if (g.dx > 6 && g.dx > Math.abs(g.dy)) {
+        releasePagerLock()
+        return false
+      }
       return g.dy > 3 && g.dy > Math.abs(g.dx)
     },
     onPanResponderGrant: () => {
       translateY.setValue(0)
-      setPagerLock(true)
+      grantPagerLock()
     },
     onPanResponderMove: (_, g) => {
       if (g.dy > 0) translateY.setValue(g.dy)
     },
     onPanResponderRelease: (_, g) => {
-      setPagerLock(false)
+      releasePagerLock()
       runSwipeRelease(g.dy, g.vy)
     },
     // 拒绝被夺走 responder：正在跟手的下滑返回不能被 PagerView 抢断
     onPanResponderTerminationRequest: () => false,
     onPanResponderTerminate: () => {
-      // 关键：不立即解锁！锁可能还没渲染落地，保留它让下一次 claim 稳定跟手
-      schedulePagerUnlock()
+      // 兜底：保留锁给下一次 claim（同一次下滑内继续跟手），并弹回
+      pagerLockGrantedRef.current = false
+      armPagerLock(300)
       Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
     },
   })).current
