@@ -1,7 +1,7 @@
 {
   "name": "lx-music-mobile",
-  "version": "1.9.65",
-  "versionCode": 209,
+  "version": "1.9.66",
+  "versionCode": 210,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",
