@@ -66,6 +66,10 @@ declare global {
          * 是否添加到列表顶部
          */
         isTop?: boolean
+        /**
+         * 是否来自稍后播放队列（用于播放标志与播完移除判断）
+         */
+        isTempPlay?: boolean
       }
 
       interface SavedPlayInfo {
