@@ -251,7 +251,7 @@ const parseTools = {
 //   return requestObj
 // }
 
-// https://github.com/lyswhut/lx-music-mobile/issues/370
+// 网易歌词时间标签 [mm:ss:xx] -> [mm:ss.xx]
 const fixTimeLabel = (lrc, tlrc, romalrc) => {
   if (lrc) {
     let newLrc = lrc.replace(/\[(\d{2}:\d{2}):(\d{2})]/g, '[$1.$2]')
