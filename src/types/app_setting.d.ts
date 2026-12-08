@@ -87,6 +87,8 @@ declare global {
       'common.isSaveLog': boolean
       /** 刷歌时混入收藏歌曲（≤5%，一天内不重复） */
       'common.shuageMixLove': boolean
+      /** 锁屏播放器卡片（第65轮）：默认开启，需悬浮窗权限 */
+      'common.lockScreenPlayer': boolean
 
       /**
        * 主题id
