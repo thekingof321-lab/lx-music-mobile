@@ -39,6 +39,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new cn.toside.music.mobile.recognition.RecognitionPackage());
           packages.add(new cn.toside.music.mobile.mvplayer.MVPlayerPackage());
           packages.add(new cn.toside.music.mobile.volume.VolumeControlPackage());
+          packages.add(new cn.toside.music.mobile.lockscreen.LockScreenPackage());
           return packages;
         }
 
