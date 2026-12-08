@@ -20,10 +20,10 @@ export const handlePlay = (musicInfo: LX.Music.MusicInfoOnline) => {
 }
 export const handlePlayLater = (musicInfo: LX.Music.MusicInfoOnline, selectedList: LX.Music.MusicInfoOnline[], onCancelSelect: () => void) => {
   if (selectedList.length) {
-    addTempPlayList(selectedList.map(s => ({ listId: '', musicInfo: s })))
+    addTempPlayList(selectedList.map(s => ({ listId: '', musicInfo: s, isTempPlay: true })))
     onCancelSelect()
   } else {
-    addTempPlayList([{ listId: '', musicInfo }])
+    addTempPlayList([{ listId: '', musicInfo, isTempPlay: true }])
   }
 }
 
