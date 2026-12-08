@@ -182,30 +182,64 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const musicAddRef = useRef<MusicAddModalType>(null)
   const musicMultiAddRef = useRef<MusicMultiAddModalType>(null)
 
-  // ===== 第85轮：列表顶部「下拉一次」收起面板（PanResponder capture 重写）=====
-  // 第83/84轮的原生事件通道（onScrollBeginDrag/EndDrag）有两个缺陷：
-  // ① 「我的列表」总览页内容不满屏（不可滚动），原生不拦截 → 无 beginDrag → 无法触发；
-  // ② 触发距离只有 touchSlop（约 8px），用户反馈太敏感，要求加到 2 倍。
-  // 改用 PanResponder：JS 层接收全部触摸事件驱动协商（与原生是否拦截无关），
-  // capture 阶段在位移超过阈值时抢夺；若被原生滚动组件 terminate（PagerView 同款行为，
-  // 第82轮漏掉的就是这个通道），terminate 回调同样携带完整位移——
-  // release / terminate 双通道判定，必有一条可达。阈值 18px ≈ 2 倍 touchSlop。
+  // ===== 第86轮：列表顶部「下拉一次」收起面板（锁不因 terminate 解除）=====
+  // 第87轮翻车根因：grant 后锁（scrollEnabled=false）还没渲染落地就被原生滚动组件
+  // terminate，而 terminate 里立即解锁又把没落地的锁抵消掉——每次 claim 都被原生
+  // 掐死，表现为「可滚动的歌单页全部失效」；「我的列表」总览页内容不满屏、原生
+  // 根本不拦截，PanResponder 独占手势，所以反而能用。
+  // 修法：terminate 不立即解锁（保留锁给下一次 claim 用），300ms 内没有新的 grant
+  // 才兜底解锁；锁落地后原生不再拦截，claim→move→release 全链路稳定。
+  // 收起判定与播放详情页下滑返回同款（用户指认「像这部分的下拉值就可以了」）：
+  // 快速下滑（vy>0.5）或拉动超过屏高 12% 才收起。
   const listScrollYRef = useRef(0)
-  const PULL_CLOSE_DY = 18
-  const isPullDown = (g: { dy: number, dx: number }) =>
-    g.dy > PULL_CLOSE_DY && g.dy > Math.abs(g.dx) * 1.2
-  const tryCloseByPull = (g: { dy: number, dx: number }) => {
-    if (listScrollYRef.current > 1 || !isPullDown(g)) return
+  const [dragLock, setDragLock] = useState(false)
+  const dragLockGrantedRef = useRef(false)
+  const dragLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const setPullLock = (v: boolean) => {
+    dragLockGrantedRef.current = v
+    if (v && dragLockTimerRef.current) {
+      clearTimeout(dragLockTimerRef.current)
+      dragLockTimerRef.current = null
+    }
+    setDragLock(v)
+  }
+  const schedulePullUnlock = () => {
+    if (dragLockTimerRef.current) clearTimeout(dragLockTimerRef.current)
+    dragLockTimerRef.current = setTimeout(() => {
+      if (!dragLockGrantedRef.current) setDragLock(false)
+      dragLockTimerRef.current = null
+    }, 300)
+  }
+  const resetPullState = () => {
+    listScrollYRef.current = 0
+    dragLockGrantedRef.current = false
+    if (dragLockTimerRef.current) {
+      clearTimeout(dragLockTimerRef.current)
+      dragLockTimerRef.current = null
+    }
+    setDragLock(false)
+  }
+  const tryCloseByPull = (g: { dy: number, vy: number }) => {
+    if (listScrollYRef.current > 1) return
+    // 与播放详情页下滑返回同款手感：快速下滑，或拉过屏高 12%
+    if (!(g.vy > 0.5 || g.dy > Dimensions.get('window').height * 0.12)) return
     popupRef.current?.setVisible(false)
   }
   const listPullPanResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => {
-      // 只在列表置顶时抢「向下明显拖拽」；内容不在顶部时把手势完全交给列表
+      // 只在列表置顶时抢「向下拖拽」；内容不在顶部时把手势完全交给列表
       if (listScrollYRef.current > 1) return false
-      return isPullDown(g)
+      return g.dy > 6 && g.dy > Math.abs(g.dx) * 1.2
     },
-    onPanResponderRelease: (_, g) => tryCloseByPull(g),
-    onPanResponderTerminate: (_, g) => tryCloseByPull(g),
+    onPanResponderGrant: () => { setPullLock(true) },
+    onPanResponderRelease: (_, g) => {
+      setPullLock(false)
+      tryCloseByPull(g)
+    },
+    onPanResponderTerminate: () => {
+      // 关键：不立即解锁！锁可能还没渲染落地，保留它让下一次 claim 稳定持有
+      schedulePullUnlock()
+    },
   })).current
 
   // ===== 多选 =====
@@ -254,34 +288,25 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
       show() {
         locateTargetRef.current = null
         clearLocateTimers()
-        // 清理下拉手势残留标记
-        listScrollYRef.current = 0
-        // 第85轮：保留上次浏览状态（页签/子列表/正反序/多选），不再强制回「正在播放」。
-        // 修复：在已试听列表下滑收起 → 再唤起时，文字高亮在「正在播放」、下划线在
-        // 「已试听列表」、画面却是「正在播放」的三者错位（tab 被重置而 scrollX/pager 没同步）。
+        resetPullState()
+        // 第86轮：保留上次浏览状态（页签/子列表/正反序/多选）；pager 关闭时被卸载，
+        // 重新挂载后需要同步回当前页签（文字/下划线/画面三者一致）
+        pendingTabScrollRef.current = tabRef.current
         setTick(v => v + 1)
-        if (visibleRef.current) popupRef.current?.setVisible(true)
-        else {
+        if (visibleRef.current) {
+          popupRef.current?.setVisible(true)
+          syncPagerToTab(tabRef.current)
+        } else {
           setVisible(true)
           requestAnimationFrame(() => {
             popupRef.current?.setVisible(true)
-            // pager 关闭时被卸载，重新挂载后回到当前页签位置（无动画）；
-            // 同步 scrollX 让下划线对齐当前页签
-            const idx = TABS.findIndex(t => t.id == tabRef.current)
-            if (idx > 0 && pagerW > 0) {
-              programmaticScrollRef.current = true
-              if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current)
-              programmaticTimerRef.current = setTimeout(() => { programmaticScrollRef.current = false }, 500)
-              scrollX.setValue(idx * pagerW)
-              pagerRef.current?.scrollTo({ x: idx * pagerW, animated: false })
-            } else {
-              scrollX.setValue(0)
-            }
+            // 第一时间尝试同步（pager 已挂载即可）；若布局未完成由 onLayout 兜底
+            if (pagerRef.current) syncPagerToTab(tabRef.current)
           })
         }
       },
       hide() {
-        listScrollYRef.current = 0
+        resetPullState()
         popupRef.current?.setVisible(false)
       },
     }
@@ -594,12 +619,33 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     }
   }
 
+  // ===== 第86轮：重新唤起面板后把 pager 同步回当前页签 =====
+  // pager 在面板关闭时被卸载、重挂载后归位到页 0；只改 tab state 会出现
+  // 「标签亮着、画面却是正在播放」的不同步。挂载后 scroll_to 当前页签（无动画）
+  // 并同步 scrollX（下划线位置由它驱动）。rAF 时机太早会被布局吞掉，
+  // 所以 onLayout 里再兜底执行一次（pendingTabScrollRef 未清空即未完成）。
+  const pendingTabScrollRef = useRef<TabId | null>(null)
+  const syncPagerToTab = (id: TabId, width = pagerW) => {
+    const idx = TABS.findIndex(t => t.id == id)
+    if (idx <= 0 || width <= 0) {
+      scrollX.setValue(0)
+      pendingTabScrollRef.current = null
+      return
+    }
+    programmaticScrollRef.current = true
+    if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current)
+    programmaticTimerRef.current = setTimeout(() => { programmaticScrollRef.current = false }, 500)
+    scrollX.setValue(idx * width)
+    pagerRef.current?.scrollTo({ x: idx * width, animated: false })
+    pendingTabScrollRef.current = null
+  }
+
   const switchTab = (id: TabId, fromScroll = false) => {
     // 切页签：作废上一个页签的定位目标，避免定时器把新页签的列表滚到别处
     locateTargetRef.current = null
     clearLocateTimers()
     // 下拉手势的滚动位置按页签独立，切换后重置
-    listScrollYRef.current = 0
+    resetPullState()
     setTab(id)
     if (id != 'mylist') setSubListId(null)
     setReversed(false)
@@ -676,6 +722,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
               // 只有当前可见页签的滚动位置参与「顶部下拉」判定
               if (pageTab == tabRef.current) listScrollYRef.current = e.nativeEvent.contentOffset.y
             }}
+            scrollEnabled={!dragLock}
             scrollEventThrottle={16}
             {...flatListProps}
             renderItem={({ item, index }) => (
@@ -723,6 +770,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
           onScroll={e => {
             if (tabRef.current == 'mylist') listScrollYRef.current = e.nativeEvent.contentOffset.y
           }}
+          scrollEnabled={!dragLock}
           scrollEventThrottle={16}
           windowSize={9}
           renderItem={({ item }) => (
@@ -780,7 +828,11 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
             style={styles.pager}
             onLayout={e => {
               const w = e.nativeEvent.layout.width
-              if (w > 0 && Math.abs(w - pagerW) > 1) setPagerW(w)
+              if (w > 0) {
+                if (Math.abs(w - pagerW) > 1) setPagerW(w)
+                // 重新挂载后的兜底同步（rAF 里若已同步过，pending 已清空）
+                if (pendingTabScrollRef.current) syncPagerToTab(pendingTabScrollRef.current, w)
+              }
             }}
             onScroll={Animated.event(
               [{ nativeEvent: { contentOffset: { x: scrollX } } }],
