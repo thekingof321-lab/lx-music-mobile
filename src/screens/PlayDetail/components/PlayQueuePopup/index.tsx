@@ -182,91 +182,27 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const musicAddRef = useRef<MusicAddModalType>(null)
   const musicMultiAddRef = useRef<MusicMultiAddModalType>(null)
 
-  // ===== 第87轮：列表顶部「下拉一次」收起面板（触摸开始即锁）=====
-  // 第86轮遗留：锁在 grant 时才安排（setState 渲染落地要 1-2 帧），快速拖动时原生
-  // 滚动组件在锁落地前就拦截并 terminate——第一次下拉的 release 被吞掉，表现为
-  // 「有歌单的列表要下拉 2 次才收起」（总览页不满屏、原生不拦截，所以 1 次就成）。
-  // 修法：触摸开始（列表置顶时）就安排锁——原生拦截判定需要累计位移，锁几乎总能
-  // 先落地；move 一旦判定横向意图立即解锁恢复翻页；200ms 内没有 claim（单击）
-  // 自动解锁兜底。收起判定：快速下滑（vy>0.5）或拉动超过 50px；terminate 时同样
-  // 判定，保证任何一次下拉必达。
+  // ===== 第89轮：按用户要求，把面板内歌单列表的下拉收起精确回退到 v1.9.67 实现 =====
+  // v1.9.67 原始方案：PanResponder capture 阶段在列表置顶 + 明确向下拖拽时抢手势，
+  // release / terminate 双通道判定收起；阈值 18px（纵向占优）；不设 scrollEnabled 锁、
+  // 不设触摸开始即锁（那两样是 v1.9.68/69 为修「快滑断触」加的，会打断翻页/按钮）。
+  // 第88轮的按钮 show() 修复、页签固定回第一标签、封面区回退均保持不动。
   const listScrollYRef = useRef(0)
-  const [dragLock, setDragLock] = useState(false)
-  const dragLockRef = useRef(false)
-  const dragLockGrantedRef = useRef(false)
-  const dragLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const setDragLockState = (v: boolean) => {
-    if (dragLockRef.current == v) return
-    dragLockRef.current = v
-    setDragLock(v)
-  }
-  const armPullLock = (autoUnlockMs: number) => {
-    dragLockGrantedRef.current = false
-    setDragLockState(true)
-    if (dragLockTimerRef.current) clearTimeout(dragLockTimerRef.current)
-    dragLockTimerRef.current = setTimeout(() => {
-      if (!dragLockGrantedRef.current) setDragLockState(false)
-      dragLockTimerRef.current = null
-    }, autoUnlockMs)
-  }
-  const grantPullLock = () => {
-    dragLockGrantedRef.current = true
-    if (dragLockTimerRef.current) {
-      clearTimeout(dragLockTimerRef.current)
-      dragLockTimerRef.current = null
-    }
-    setDragLockState(true)
-  }
-  const releasePullLock = () => {
-    dragLockGrantedRef.current = false
-    if (dragLockTimerRef.current) {
-      clearTimeout(dragLockTimerRef.current)
-      dragLockTimerRef.current = null
-    }
-    setDragLockState(false)
-  }
-  const resetPullState = () => {
-    listScrollYRef.current = 0
-    dragLockGrantedRef.current = false
-    if (dragLockTimerRef.current) {
-      clearTimeout(dragLockTimerRef.current)
-      dragLockTimerRef.current = null
-    }
-    setDragLockState(false)
-  }
-  const tryCloseByPull = (g: { dy: number, vy: number }) => {
-    if (listScrollYRef.current > 1) return
-    // 与播放详情页下滑返回同款手感：快速下滑，或拉过明显距离
-    if (!(g.vy > 0.5 || g.dy > 50)) return
+  const PULL_CLOSE_DY = 18
+  const isPullDown = (g: { dy: number, dx: number }) =>
+    g.dy > PULL_CLOSE_DY && g.dy > Math.abs(g.dx) * 1.2
+  const tryCloseByPull = (g: { dy: number, dx: number }) => {
+    if (listScrollYRef.current > 1 || !isPullDown(g)) return
     popupRef.current?.setVisible(false)
   }
   const listPullPanResponder = useRef(PanResponder.create({
-    // 触摸开始（列表置顶时）即安排锁，抢在原生滚动拦截判定之前
-    onStartShouldSetPanResponderCapture: () => {
-      if (listScrollYRef.current <= 1) armPullLock(200)
-      return false
-    },
     onMoveShouldSetPanResponderCapture: (_, g) => {
+      // 只在列表置顶时抢「向下明显拖拽」；内容不在顶部时把手势完全交给列表
       if (listScrollYRef.current > 1) return false
-      // 横向意图（左右切页签）：立即解锁，把手势还给翻页
-      if (g.dx > 6 && g.dx > Math.abs(g.dy)) {
-        releasePullLock()
-        return false
-      }
-      return g.dy > 6 && g.dy > Math.abs(g.dx) * 1.2
+      return isPullDown(g)
     },
-    onPanResponderGrant: () => { grantPullLock() },
-    onPanResponderRelease: (_, g) => {
-      releasePullLock()
-      tryCloseByPull(g)
-    },
-    onPanResponderTerminate: (_, g) => {
-      // 原生抢断：保留锁给下一次 claim（同一次下拉内继续跟手），
-      // 并按已累计的位移/速度判定是否直接收起
-      dragLockGrantedRef.current = false
-      armPullLock(300)
-      tryCloseByPull(g)
-    },
+    onPanResponderRelease: (_, g) => tryCloseByPull(g),
+    onPanResponderTerminate: (_, g) => tryCloseByPull(g),
   })).current
 
   // ===== 多选 =====
@@ -315,7 +251,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
       show() {
         locateTargetRef.current = null
         clearLocateTimers()
-        resetPullState()
+        listScrollYRef.current = 0
         // 第88轮：修回「播放列表按钮点了弹不出来」——第87轮误删了 setVisible(true)。
         // 宿主 visible=false 时 PopupComp 根本没挂载，popupRef.current 是 null，
         // 单靠 popupRef.current?.setVisible(true) 是静默空操作；必须先 setVisible(true)
@@ -335,7 +271,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         }
       },
       hide() {
-        resetPullState()
+        listScrollYRef.current = 0
         popupRef.current?.setVisible(false)
       },
     }
@@ -657,7 +593,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     locateTargetRef.current = null
     clearLocateTimers()
     // 下拉手势的滚动位置按页签独立，切换后重置
-    resetPullState()
+    listScrollYRef.current = 0
     setTab(id)
     if (id != 'mylist') setSubListId(null)
     setReversed(false)
@@ -734,7 +670,6 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
               // 只有当前可见页签的滚动位置参与「顶部下拉」判定
               if (pageTab == tabRef.current) listScrollYRef.current = e.nativeEvent.contentOffset.y
             }}
-            scrollEnabled={!dragLock}
             scrollEventThrottle={16}
             {...flatListProps}
             renderItem={({ item, index }) => (
@@ -782,7 +717,6 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
           onScroll={e => {
             if (tabRef.current == 'mylist') listScrollYRef.current = e.nativeEvent.contentOffset.y
           }}
-          scrollEnabled={!dragLock}
           scrollEventThrottle={16}
           windowSize={9}
           renderItem={({ item }) => (
