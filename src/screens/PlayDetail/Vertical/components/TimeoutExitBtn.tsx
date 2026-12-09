@@ -10,9 +10,9 @@ export default memo(() => {
 
   const timeInfo = useTimeInfo()
 
-  // 第60轮：定时弹窗迁到屏幕根组件（ViewPopup 零原生窗口），这里只留按钮
+  // 第101轮：定时页并入统一设置面板，跳到「定时关闭」页
   const handleShow = () => {
-    detailPopups.timeout?.show()
+    detailPopups.settingsHub?.show('timeout')
   }
 
   return (
