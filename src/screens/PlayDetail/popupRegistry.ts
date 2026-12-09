@@ -7,6 +7,7 @@ import type { SettingPopupType } from './components/SettingPopup'
 import type { TimeoutExitEditModalType } from '@/components/TimeoutExitEditModal'
 import type { PlayQueuePopupType } from './components/PlayQueuePopup'
 import type { DownloadQualityPopupType } from './components/DownloadQualityPopup'
+import type { SettingsHubType } from './components/SettingsHub'
 import { log } from '@/utils/log'
 
 export interface PanelHandle {
@@ -19,17 +20,20 @@ export const detailPopups = {
   sound: null as SoundEffectPopupType | null,
   setting: null as SettingPopupType | null,
   timeout: null as TimeoutExitEditModalType | null,
+  /** 第101轮：三页统一设置面板（音效/定时/播放），竖屏入口统一指向它 */
+  settingsHub: null as SettingsHubType | null,
   queue: null as (PlayQueuePopupType & { hide: () => void }) | null,
   quality: null as DownloadQualityPopupType | null,
 }
 
 /** 熄屏/切后台统一收起全部弹窗（View 覆盖层虽无窗口风险，仍保持原行为） */
 export const hideAllDetailPopups = (reason = '') => {
-  const { panel, sound, setting, timeout, queue, quality } = detailPopups
+  const { panel, sound, setting, timeout, settingsHub, queue, quality } = detailPopups
   try { panel?.hide() } catch {}
   try { sound?.hide() } catch {}
   try { setting?.hide() } catch {}
   try { timeout?.hide() } catch {}
+  try { settingsHub?.hide() } catch {}
   try { queue?.hide() } catch {}
   try { quality?.hide() } catch {}
   if (reason) log.info(`[panel] 后台自动收起全部弹窗 (${reason})`)
