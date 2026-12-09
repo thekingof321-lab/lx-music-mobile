@@ -43,7 +43,7 @@ export default ({ componentId, keyword }: { componentId: string, keyword?: strin
         <View style={styles.backBtn} />
       </View>
       <View style={styles.content}>
-        <MVView ref={mvRef} initialKeyword={keyword} />
+        <MVView ref={mvRef} initialKeyword={keyword} onPullBack={() => void pop(componentId)} />
       </View>
     </View>
   )
