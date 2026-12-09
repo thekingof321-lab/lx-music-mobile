@@ -15,9 +15,10 @@ import { isAnyPopupOpen } from '@/utils/popupGuard'
 // 第60轮：播放详情页全部弹窗改为 ViewPopup（纯 View 覆盖层，零原生窗口），
 // 统一渲染在屏幕根组件末尾（最后兄弟节点保证盖住全部内容），由 popupRegistry 调度
 import MorePanel from '../components/MorePanel'
-import SoundEffectPopup from '../components/SoundEffectPopup'
-import SettingPopup from '../components/SettingPopup'
-import TimeoutExitEditModal, { useTimeInfo } from '@/components/TimeoutExitEditModal'
+// 第101轮：音效/定时/播放三页合并为统一面板 SettingsHub（可左右滑切换），
+// 竖屏只挂这一个；原三个独立 ViewPopup 不再在竖屏挂载（横屏各自在 Header 直连）。
+import SettingsHub from '../components/SettingsHub'
+import { useTimeInfo } from '@/components/TimeoutExitEditModal'
 import PlayQueuePopup from '../components/PlayQueuePopup'
 import DownloadQualityPopup from '../components/DownloadQualityPopup'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
@@ -58,22 +59,34 @@ export default memo(({ componentId }: { componentId: string }) => {
   // 由 PreassBar 检测竖向意图后把拖动过程原样转发回来（onVerticalDrag/onVerticalEnd），
   // 与页面自身的下滑手势走同一套「跟手位移 + 松手判定」逻辑。
   const translateY = useRef(new Animated.Value(0)).current
+  // 封面区快拽被 PagerView 抢断时走 terminate（拿不到 release），且 terminate 回调拿不到
+  // gestureState。所以在 move 阶段持续缓存：最后位移 + 「是否出现过快速下滑」+ 是否正在滑出。
+  // terminate 时用这些缓存补判定——否则 200ms 快拽位移不够 8% 屏高就被误判回弹。
+  const swipeDyRef = useRef(0)
+  const swipeFastRef = useRef(false)
+  const swipingOutRef = useRef(false)
   const popDownRef = useRef(() => {
     void popDownInstant(componentIdRef.current)
   }).current
+  const animateOut = (fast: boolean) => {
+    const winHeight = windowSizeTools.getSize().height
+    swipingOutRef.current = true
+    // 滑出剩余距离后 pop（页面自身动画滑出，pop 用瞬时移除避免二次动画）
+    const duration = fast ? 120 : 200
+    Animated.timing(translateY, { toValue: winHeight + 100, duration, useNativeDriver: true }).start(({ finished }) => {
+      swipingOutRef.current = false
+      if (finished) popDownRef()
+      else translateY.setValue(0)
+    })
+  }
+  const animateBack = () => {
+    Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
+  }
   const runSwipeRelease = (dy: number, vy: number) => {
     const winHeight = windowSizeTools.getSize().height
     const fast = vy > 0.5
-    if (fast || dy > winHeight * 0.12) {
-      // 滑出剩余距离后 pop（页面自身动画滑出，pop 用瞬时移除避免二次动画）
-      const duration = fast ? 120 : 200
-      Animated.timing(translateY, { toValue: winHeight + 100, duration, useNativeDriver: true }).start(({ finished }) => {
-        if (finished) popDownRef()
-        else translateY.setValue(0)
-      })
-    } else {
-      Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
-    }
+    if (fast || dy > winHeight * 0.12) animateOut(fast)
+    else animateBack()
   }
   // 进度条区转发来的跟手下滑（dy 为相对起点位移）
   const handleProgressVDrag = (dy: number) => {
@@ -122,22 +135,35 @@ export default memo(({ componentId }: { componentId: string }) => {
       return g.dy > 3 && g.dy > Math.abs(g.dx)
     },
     onPanResponderGrant: () => {
+      swipeDyRef.current = 0
+      swipeFastRef.current = false
       translateY.setValue(0)
       setPagerLock(true)
     },
     onPanResponderMove: (_, g) => {
-      if (g.dy > 0) translateY.setValue(g.dy)
+      if (g.dy > 0) {
+        swipeDyRef.current = g.dy
+        // 速度口径与按钮区/进度条统一：乘 1000（px/ms → px/s），阈值 0.5。
+        // 任一帧出现过快滑就记住，供被 PagerView 抢断走 terminate 时判定。
+        if (g.vy * 1000 > 0.5) swipeFastRef.current = true
+        translateY.setValue(g.dy)
+      }
     },
     onPanResponderRelease: (_, g) => {
       setPagerLock(false)
-      runSwipeRelease(g.dy, g.vy)
+      runSwipeRelease(g.dy, g.vy * 1000)
     },
     // 拒绝被夺走 responder：正在跟手的下滑返回不能被 PagerView 抢断
     onPanResponderTerminationRequest: () => false,
     onPanResponderTerminate: () => {
       // 关键：不立即解锁！锁可能还没渲染落地，保留它让下一次 claim 稳定跟手
       schedulePagerUnlock()
-      Animated.spring(translateY, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start()
+      // 快拽时 PagerView 原生可能直接 terminate（terminationRequest 拦不住），release 不会触发。
+      // 用 move 阶段缓存的速度/位移判定：出现过快滑（vy>0.5）或拖够 8% 屏高就继续滑出。
+      // 原逻辑只看位移，200ms 快拽位移不够就无条件回弹——这是快拽仍回弹的根因。
+      const winHeight = windowSizeTools.getSize().height
+      if (swipeFastRef.current || swipeDyRef.current > winHeight * 0.08) animateOut(true)
+      else animateBack()
     },
   })).current
 
@@ -145,8 +171,9 @@ export default memo(({ componentId }: { componentId: string }) => {
     pageIndexRef.current = nativeEvent.position
     setPageIndex(nativeEvent.position)
     showLyricRef.current = nativeEvent.position == 1
-    // 切页时强制复位位移（第48轮：偶发手势位移残留导致底部功能键被挡出屏幕）
-    translateY.setValue(0)
+    // 切页时强制复位位移（第48轮：偶发手势位移残留导致底部功能键被挡出屏幕）。
+    // 但快拽下滑正在滑出时，PagerView 误报的切页回调不能把动画中的位移清零（会回弹）。
+    if (!swipingOutRef.current) translateY.setValue(0)
     if (showLyricRef.current) {
       screenkeepAwake()
     } else {
@@ -211,9 +238,7 @@ export default memo(({ componentId }: { componentId: string }) => {
       {/* ===== 第60轮：全屏弹窗层（ViewPopup 纯 View 覆盖层，零原生窗口） =====
           必须保持在最后，成为最后一个兄弟节点才能盖住屏幕全部内容 */}
       <MorePanel />
-      <SoundEffectPopup viewMode registerKey="sound" instant />
-      <SettingPopup viewMode registerKey="setting" direction="vertical" instant />
-      <TimeoutExitEditModal viewMode registerKey="timeout" timeInfo={timeInfo} instant />
+      <SettingsHub timeInfo={timeInfo} />
       <PlayQueuePopup viewMode />
       <DownloadQualityPopup />
     </Animated.View>
