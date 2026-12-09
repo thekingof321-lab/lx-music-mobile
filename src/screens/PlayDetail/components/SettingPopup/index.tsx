@@ -7,6 +7,7 @@ import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
+import { usePullClose } from '@/utils/hooks/usePullClose'
 import { createStyle } from '@/utils/tools'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
@@ -20,6 +21,12 @@ export interface SettingPopupProps extends Omit<PopupProps, 'children'> {
   viewMode?: boolean
   /** 第60轮：注册到 PlayDetail 弹窗注册表 */
   registerKey?: 'setting'
+  /** 嵌入统一设置面板：只渲染内容，外壳/收起条由 SettingsHub 提供 */
+  embedded?: boolean
+  /** embedded 时上报内容区纵向滚动位置（供 hub 判定下滑返回是否在顶部） */
+  onEmbeddedScroll?: (y: number) => void
+  /** embedded 时内容区下滑返回（播放列表同款原生 drag 方案） */
+  embeddedPullClose?: () => void
 }
 
 export interface SettingPopupType {
@@ -27,7 +34,7 @@ export interface SettingPopupType {
   hide: () => void
 }
 
-export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, viewMode = false, registerKey, ...props }, ref) => {
+export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, viewMode = false, registerKey, embedded = false, onEmbeddedScroll, embeddedPullClose, ...props }, ref) => {
   const popupRef = useRef<PopupType>(null)
   // console.log('render import export')
   const t = useI18n()
@@ -70,16 +77,32 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, vie
 
   // 第60轮：viewMode 时渲染 ViewPopup（零原生窗口）；否则保持 Popup（横屏等场景）
   const PopupComp = (viewMode ? ViewPopup : Popup) as ComponentType<any>
+  // 内容区（三页共用）：嵌入统一面板时只返回这段，外壳/收起条由 SettingsHub 提供
+  // 第112轮：embedded 时内容区下滑返回（通道1：播放列表同款原生 drag 方案）
+  const onPullCloseRef = useRef<() => void>(() => {})
+  onPullCloseRef.current = embeddedPullClose ?? (() => {})
+  const { setScrollY: pullSetScrollY, dragHandlers: pullDragHandlers } = usePullClose(() => { if (embedded) onPullCloseRef.current() })
+  const content = (
+    <ScrollView
+      onScroll={e => {
+        pullSetScrollY(e.nativeEvent.contentOffset.y)
+        if (embedded && onEmbeddedScroll) onEmbeddedScroll(e.nativeEvent.contentOffset.y)
+      }}
+      scrollEventThrottle={16}
+      {...(embedded ? pullDragHandlers : null)}>
+      <>
+        <SettingLyricProgress />
+        <SettingPlaybackRate />
+        <SettingLrcFontSize direction={direction} />
+        <SettingLrcAlign />
+      </>
+    </ScrollView>
+  )
+  if (embedded) return content
+
   return (
     <PopupComp ref={popupRef} title={t('play_detail_setting_title')} onPullClose={() => popupRef.current?.setVisible(false)} {...props}>
-      <ScrollView>
-        <>
-          <SettingLyricProgress />
-          <SettingPlaybackRate />
-          <SettingLrcFontSize direction={direction} />
-          <SettingLrcAlign />
-        </>
-      </ScrollView>
+      {content}
       {/* 底部收起面板栏（第47轮） */}
       <View style={{ ...styles.footerBar, borderTopColor: 'rgba(128,128,128,0.2)' }}>
         <TouchableOpacity activeOpacity={0.7} style={styles.footerCollapse} onPress={() => popupRef.current?.setVisible(false)}>
