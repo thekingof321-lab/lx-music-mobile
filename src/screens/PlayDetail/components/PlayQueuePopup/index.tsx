@@ -1,5 +1,5 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType } from 'react'
-import { Animated, FlatList, PanResponder, TouchableOpacity, View, Dimensions, StyleSheet } from 'react-native'
+import { Animated, FlatList, TouchableOpacity, View, Dimensions, StyleSheet } from 'react-native'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import ViewPopup from '@/components/common/ViewPopup'
 import { detailPopups } from '../../popupRegistry'
@@ -25,6 +25,7 @@ import {
   handleShare,
   handleShowMusicSourceDetail,
 } from '@/screens/Home/Views/Mylist/MusicList/listAction'
+import { usePullClose } from '@/utils/hooks/usePullClose'
 
 const PANEL_HEIGHT = Math.round(Dimensions.get('window').height * 0.70)
 /** 行高设计值。注意：真实渲染高度要经 getRowH() 取（会被 createStyle 缩放） */
@@ -182,64 +183,38 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const musicAddRef = useRef<MusicAddModalType>(null)
   const musicMultiAddRef = useRef<MusicMultiAddModalType>(null)
 
-  // ===== 第89轮：按用户要求，把面板内歌单列表的下拉收起精确回退到 v1.9.67 实现 =====
-  // v1.9.67 原始方案：PanResponder capture 阶段在列表置顶 + 明确向下拖拽时抢手势，
-  // release / terminate 双通道判定收起；阈值 18px（纵向占优）；不设 scrollEnabled 锁、
-  // 不设触摸开始即锁（那两样是 v1.9.68/69 为修「快滑断触」加的，会打断翻页/按钮）。
-  // 第88轮的按钮 show() 修复、页签固定回第一标签、封面区回退均保持不动。
+  // ===== 第97轮：精确恢复 v1.9.75 判定（v1.9.79）=====
+  // 通道不变：只用原生 onScrollBeginDrag / onScrollEndDrag（Java→JS 必达），
+  // 不用 PanResponder、不碰 scrollEnabled（第90轮踩坑：JS 抢手势会让原生事件不达）。
+  // 用户实测 v1.9.78（快扫 150ms+1.8 双门槛）不行，定案回退 v1.9.75 原方案：
+  //   · 慢拽：beginDrag→endDrag 持续 ≥500ms 才算；
+  //   · 快拽：松手速度 |vy| ≥1.5 即算，无时长要求；
+  //   轻碰（时间短且速度小）直接忽略。速度取绝对值，规避 Android/iOS 符号差异。
   const listScrollYRef = useRef(0)
-  const PULL_CLOSE_DY = 18
-  const isPullDown = (g: { dy: number, dx: number }) =>
-    g.dy > PULL_CLOSE_DY && g.dy > Math.abs(g.dx) * 1.2
-  const tryCloseByPull = (g: { dy: number, dx: number }) => {
-    if (listScrollYRef.current > 1 || !isPullDown(g)) return
+  const topDragActiveRef = useRef(false)
+  const topDragStartRef = useRef(0)
+  const TOP_PULL_MIN_MS = 500
+  const TOP_PULL_MIN_VELOCITY = 1.5
+  type DragEndEvent = { nativeEvent?: { velocity?: { y?: number } } }
+  const handleTopPullEnd = (e?: DragEndEvent) => {
+    const wasTopPull = topDragActiveRef.current && listScrollYRef.current <= 1
+    topDragActiveRef.current = false
+    if (!wasTopPull) return
+    const duration = Date.now() - topDragStartRef.current
+    const vy = Math.abs(e?.nativeEvent?.velocity?.y ?? 0)
+    if (duration < TOP_PULL_MIN_MS && vy < TOP_PULL_MIN_VELOCITY) return
     popupRef.current?.setVisible(false)
   }
-  const listPullPanResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) => {
-      // 只在列表置顶时抢「向下明显拖拽」；内容不在顶部时把手势完全交给列表
-      if (listScrollYRef.current > 1) return false
-      return isPullDown(g)
-    },
-    onPanResponderRelease: (_, g) => tryCloseByPull(g),
-    onPanResponderTerminate: (_, g) => tryCloseByPull(g),
-  })).current
 
-  // ===== 第90轮：可滚动歌单页（正在播放 / 已试听 / 我的列表子歌单）下拉收起 =====
-  // 第89轮精确回退到 v1.9.67 后用户复测：总览页（内容不满屏、原生不拦截）能用，
-  // 三个可滚动歌单页全部失效。根因：这些页面由 Android 原生 ScrollView 消化触摸，
-  // JS PanResponder 在 capture 阶段也拿不到足够位移就被 terminate（第 81/82/85 轮同款坑）。
-  // 修法：不抢手势、不碰 scrollEnabled，只监听原生必达的 beginDrag/endDrag 事件。
-  // 阈值：overscroll 负位移 ≥14px（≈ touchSlop 2 倍）；若机型不上报负位移，
-  // 退化为「持续拖拽 ≥160ms 且不是明显上滑」判定。纯事件监听，不影响按钮/切页。
-  const nativeTopDragRef = useRef<{ start: number, minOffset: number } | null>(null)
-  const NATIVE_PULL_OVERSCROLL = 14
-  const NATIVE_PULL_MIN_MS = 160
-  const handleSongListScroll = (pageTab: TabId, offset: number) => {
-    if (pageTab != tabRef.current) return
-    listScrollYRef.current = offset
-    if (!nativeTopDragRef.current) return
-    if (offset > 1) {
-      // 列表真的滚起来了（手指上滑翻歌）→ 取消顶部下拉判定
-      nativeTopDragRef.current = null
-    } else if (offset < nativeTopDragRef.current.minOffset) {
-      nativeTopDragRef.current.minOffset = offset
-    }
-  }
-  const handleSongListBeginDrag = (pageTab: TabId) => {
-    if (pageTab != tabRef.current || listScrollYRef.current > 1) return
-    nativeTopDragRef.current = { start: Date.now(), minOffset: Math.min(listScrollYRef.current, 0) }
-  }
-  const handleSongListEndDrag = (pageTab: TabId, e: { nativeEvent?: { velocity?: { y?: number } } }) => {
-    const drag = nativeTopDragRef.current
-    nativeTopDragRef.current = null
-    if (!drag || pageTab != tabRef.current || listScrollYRef.current > 1) return
-    const overscroll = -drag.minOffset
-    const duration = Date.now() - drag.start
-    const vy = e.nativeEvent?.velocity?.y ?? 0
-    const pulledDown = overscroll >= NATIVE_PULL_OVERSCROLL || (duration >= NATIVE_PULL_MIN_MS && vy > -0.3)
-    if (pulledDown) popupRef.current?.setVisible(false)
-  }
+  // ===== 第106轮：内容少/滚到顶时的下滑返回兜底 =====
+  // 上面原生 drag 方案在「列表根本滚不动」（收藏只有几首 / 单位置列表）时
+  // onScrollBeginDrag/EndDrag 不触发，导致下滑关不掉面板。这里用 capture
+  // PanResponder 兜底：仅当列表在顶部且纵向明显下拉时接管，上滑浏览/横滑切页放行。
+  const queueHideRef = useRef<() => void>(() => {})
+  queueHideRef.current = () => popupRef.current?.setVisible(false)
+  const { panHandlers: contentPanHandlers, setScrollY: setContentScrollY } = usePullClose(() => queueHideRef.current())
+  // 切页/唤起时列表位置归零 → atTop 复位
+  useEffect(() => { setContentScrollY(listScrollYRef.current) }, [tab, tick])
 
   // ===== 多选 =====
   const [multi, setMulti] = useState(false)
@@ -288,7 +263,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         locateTargetRef.current = null
         clearLocateTimers()
         listScrollYRef.current = 0
-        nativeTopDragRef.current = null
+        topDragActiveRef.current = false
         // 第88轮：修回「播放列表按钮点了弹不出来」——第87轮误删了 setVisible(true)。
         // 宿主 visible=false 时 PopupComp 根本没挂载，popupRef.current 是 null，
         // 单靠 popupRef.current?.setVisible(true) 是静默空操作；必须先 setVisible(true)
@@ -309,7 +284,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
       },
       hide() {
         listScrollYRef.current = 0
-        nativeTopDragRef.current = null
+        topDragActiveRef.current = false
         popupRef.current?.setVisible(false)
       },
     }
@@ -632,7 +607,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
     clearLocateTimers()
     // 下拉手势的滚动位置按页签独立，切换后重置
     listScrollYRef.current = 0
-    nativeTopDragRef.current = null
+    topDragActiveRef.current = false
     setTab(id)
     if (id != 'mylist') setSubListId(null)
     setReversed(false)
@@ -699,15 +674,30 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
         <View
           style={styles.content}
           onLayout={e => { listHeightRef.current = e.nativeEvent.layout.height }}
-          {...listPullPanResponder.panHandlers}
         >
           <FlatList
             ref={flatRef}
             data={list}
             extraData={`${multi}_${selectedIds.size}_${rangeMode}_${reversed}_${visitedTick}`}
-            onScroll={e => handleSongListScroll(pageTab, e.nativeEvent.contentOffset.y)}
-            onScrollBeginDrag={() => handleSongListBeginDrag(pageTab)}
-            onScrollEndDrag={e => handleSongListEndDrag(pageTab, e)}
+            onScroll={e => {
+              // 只有当前可见页签的滚动位置参与「顶部下拉」判定；
+              // 拖动中列表真的滚起来了（手指上滑往下翻）→ 取消顶部下拉标记
+              if (pageTab == tabRef.current) {
+                listScrollYRef.current = e.nativeEvent.contentOffset.y
+                if (e.nativeEvent.contentOffset.y > 1) topDragActiveRef.current = false
+                setContentScrollY(e.nativeEvent.contentOffset.y)
+              }
+            }}
+            onScrollBeginDrag={() => {
+              // 原生层发出（绕开 JS 响应者协商，必定可达）：列表置顶时开始拖动 = 顶部下拉
+              if (pageTab == tabRef.current && listScrollYRef.current <= 1) {
+                topDragActiveRef.current = true
+                topDragStartRef.current = Date.now()
+              }
+            }}
+            onScrollEndDrag={e => {
+              if (pageTab == tabRef.current) handleTopPullEnd(e)
+            }}
             scrollEventThrottle={16}
             {...flatListProps}
             renderItem={({ item, index }) => (
@@ -747,13 +737,26 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const renderMyListOverview = () => (
     <>
       <Text size={11} color={theme['c-font-label']} style={styles.listHint}>选择一个列表查看歌曲</Text>
-      <View style={styles.content} {...listPullPanResponder.panHandlers}>
+      <View style={styles.content}>
         <FlatList
           data={myLists}
           keyExtractor={(item, i) => `${item.id}_${i}`}
           getItemLayout={(_: unknown, i: number) => ({ length: getRowH(), offset: getRowH() * i, index: i })}
           onScroll={e => {
-            if (tabRef.current == 'mylist') listScrollYRef.current = e.nativeEvent.contentOffset.y
+            if (tabRef.current == 'mylist') {
+              listScrollYRef.current = e.nativeEvent.contentOffset.y
+              if (e.nativeEvent.contentOffset.y > 1) topDragActiveRef.current = false
+              setContentScrollY(e.nativeEvent.contentOffset.y)
+            }
+          }}
+          onScrollBeginDrag={() => {
+            if (tabRef.current == 'mylist' && listScrollYRef.current <= 1) {
+              topDragActiveRef.current = true
+              topDragStartRef.current = Date.now()
+            }
+          }}
+          onScrollEndDrag={e => {
+            if (tabRef.current == 'mylist') handleTopPullEnd(e)
           }}
           scrollEventThrottle={16}
           windowSize={9}
@@ -771,7 +774,11 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const renderPage = (id: TabId) => {
     const visited = visitedRef.current.has(id)
     return (
-      <View key={id} style={{ width: pagerW }}>
+      // 第111轮：下滑返回的 panHandlers 必须绑在普通 View 上——RN 0.73 的 ScrollView
+      // 会用内部 responder 处理器覆盖 spread 上去的 panHandlers（绑在 pager 上时整组失效，
+      // 这正是「列表少/滚到顶下滑返回不生效」的根因）。绑在页面包裹 View 上，
+      // capture 阶段父级先判定：滚到顶+纵向明显下拉 → 接管并返回；上滑浏览/横向切页放行。
+      <View key={id} style={{ width: pagerW }} {...contentPanHandlers}>
         {!visited
           ? null
           : id == 'playing'
@@ -789,7 +796,7 @@ export default forwardRef<PlayQueuePopupType, { viewMode?: boolean }>(({ viewMod
   const PopupComp = (viewMode ? ViewPopup : Popup) as ComponentType<any>
   return visible
     ? (
-      <PopupComp ref={popupRef} title="播放列表" position="bottom" onPullClose={() => popupRef.current?.setVisible(false)}>
+      <PopupComp ref={popupRef} title="播放列表" position="bottom" animated={viewMode} onPullClose={() => popupRef.current?.setVisible(false)}>
         <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
           {/* 页签：下划线由 pager 的 scrollX 驱动跟手移动（第50轮） */}
           <View style={styles.tabs}>
