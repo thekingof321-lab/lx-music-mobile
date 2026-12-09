@@ -12,6 +12,7 @@ import { suspendMusicForMV, resumeMusicAfterMV } from '@/core/mvPlayer'
 import { useWindowSize } from '@/utils/hooks'
 import { lockPortrait, unlockOrientation } from '@/plugins/orientation'
 import { log } from '@/utils/log'
+import { usePullClose } from '@/utils/hooks/usePullClose'
 
 export interface MVViewType {
   search: (text: string) => void
@@ -30,7 +31,7 @@ const resultCache: {
 
 const WIN_W = Dimensions.get('window').width
 
-export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) => {
+export default forwardRef<MVViewType, { initialKeyword?: string, onPullBack?: () => void }>((props, ref) => {
   const theme = useTheme()
   const [searchText, setSearchText] = useState(resultCache.keyword)
   const [loading, setLoading] = useState(false)
@@ -49,6 +50,11 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
   const [videoRatio, setVideoRatio] = useState<number | null>(null)
   const slidingRef = useRef(false)
   const searchSeqRef = useRef(0)
+  // MV 页下滑返回：通道1=播放列表同款原生 drag（滚到顶反弹触发），通道2=包装层兜底
+  // （空白页/内容少时原生 drag 不触发，由包装层接管）。仅独立 MVPlayer 屏传 onPullBack。
+  const pullBackRef = useRef<() => void>(() => {})
+  pullBackRef.current = props.onPullBack ?? (() => {})
+  const { panHandlers: listPanHandlers, setScrollY: setListScrollY, dragHandlers: listDragHandlers } = usePullClose(() => pullBackRef.current())
   // 事件回调里读取最新状态的 ref（歌曲开始播放 → 自动暂停 MV）
   const playingRef = useRef(playing)
   playingRef.current = playing
@@ -246,8 +252,14 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
     <View style={{ ...styles.container, position: 'relative' }}>
       {/* 播放器区域：预览模式（第54轮起无全屏模式） */}
       {renderPreviewPlayer()}
-      {/* 搜索结果列表 */}
-      <ScrollView style={styles.list} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 96 }}>
+      {/* 搜索结果列表：滚到顶/内容少时下滑返回（独立 MV 页）。
+          panHandlers 必须绑在包裹 View 上——ScrollView 会覆盖 spread 的 panHandlers，
+          直接绑在 ScrollView 上整组失效（第111轮根因）。 */}
+      <View style={styles.listWrap} {...listPanHandlers}>
+        <ScrollView style={styles.list} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 96 }}
+          onScroll={e => setListScrollY(e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={16}
+          {...listDragHandlers}>
         {
           loading
             ? <Text size={13} color={theme['c-font-label']} style={styles.tip}>搜索中…</Text>
@@ -272,9 +284,11 @@ export default forwardRef<MVViewType, { initialKeyword?: string }>((props, ref) 
                 ))
         }
         {resolving ? <Text size={12} color={theme['c-font-label']} style={styles.tip}>正在获取播放地址…</Text> : null}
-      </ScrollView>
+        </ScrollView>
+      </View>
 
-      {/* 底部返回按钮（第48轮）：关闭 MV 并恢复歌曲；列表加了底部留白，内容不会被按钮挡住 */}
+      {/* 底部返回按钮（第48轮）：关闭 MV 并恢复歌曲；列表加了底部留白，内容不会被按钮挡住。
+          第112轮：用户确认不调透明底，恢复不透明背景 */}
       {playing
         ? (
           <TouchableOpacity style={{ ...styles.backBar, backgroundColor: theme['c-primary-background-active'], borderColor: theme['c-border-background'] }} activeOpacity={0.7} onPress={closePlayer}>
@@ -346,6 +360,9 @@ const styles = createStyle({
     borderWidth: 1,
     zIndex: 3,
     elevation: 3,
+  },
+  listWrap: {
+    flex: 1,
   },
   list: {
     flex: 1,
