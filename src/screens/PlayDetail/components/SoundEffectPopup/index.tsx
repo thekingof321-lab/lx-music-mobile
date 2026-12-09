@@ -11,6 +11,7 @@ import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import SettingVolume from '@/screens/PlayDetail/components/SettingPopup/settings/SettingVolume'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { usePullClose } from '@/utils/hooks/usePullClose'
 import { createStyle } from '@/utils/tools'
 import {
   EQ_PRESET_NAMES,
@@ -29,6 +30,12 @@ export interface SoundEffectPopupProps {
   viewMode?: boolean
   /** 第60轮：把 show/hide 句柄注册到 PlayDetail 弹窗注册表的键名 */
   registerKey?: 'sound'
+  /** 嵌入统一设置面板：只渲染内容，外壳/收起条由 SettingsHub 提供 */
+  embedded?: boolean
+  /** embedded 时上报内容区纵向滚动位置（供 hub 判定下滑返回是否在顶部） */
+  onEmbeddedScroll?: (y: number) => void
+  /** embedded 时内容区下滑返回（播放列表同款原生 drag 方案） */
+  onPullClose?: () => void
 }
 
 export interface SoundEffectPopupType {
@@ -101,9 +108,15 @@ const EffectSlider = ({ label, value, min = 0, max = 100, display, onChange }: {
   )
 }
 
-export default forwardRef<SoundEffectPopupType, SoundEffectPopupProps>(({ instant = false, viewMode = false, registerKey }, ref) => {
+export default forwardRef<SoundEffectPopupType, SoundEffectPopupProps>(({ instant = false, viewMode = false, registerKey, embedded = false, onEmbeddedScroll, onPullClose }, ref) => {
   const [visible, setVisible] = useState(false)
+  // embedded 时由 hub 挂载即视为可见，触发数据加载 effect（show() 不会被调用）
+  const effectiveVisible = embedded ? true : visible
   const popupRef = useRef<PopupType>(null)
+  // 第112轮：embedded 时内容区下滑返回（通道1：播放列表同款原生 drag 方案）
+  const onPullCloseRef = useRef<() => void>(() => {})
+  onPullCloseRef.current = onPullClose ?? (() => {})
+  const { setScrollY: pullSetScrollY, dragHandlers: pullDragHandlers } = usePullClose(() => { if (embedded) onPullCloseRef.current() })
   const theme = useTheme()
   const enabled = useSettingValue('player.soundEffect.enabled')
   const preset = useSettingValue('player.soundEffect.preset')
@@ -159,7 +172,7 @@ export default forwardRef<SoundEffectPopupType, SoundEffectPopupProps>(({ instan
 
   // 打开面板时读取设备频段 + 当前自定义曲线
   useEffect(() => {
-    if (!visible) return
+    if (!effectiveVisible) return
     void getSoundEffectBands().then(list => {
       bandsRef.current = list
       setBands(list)
@@ -172,18 +185,20 @@ export default forwardRef<SoundEffectPopupType, SoundEffectPopupProps>(({ instan
       setLevels(custom.length ? custom : getPresetLevels(list.length, preset))
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveVisible])
 
   // 预设或 eqLevels 设置变化 → 同步自定义均衡器拖条（修复选预设/重置拖条不动）
   useEffect(() => {
-    if (!visible || !bandsRef.current.length) return
+    if (!effectiveVisible || !bandsRef.current.length) return
     let custom: number[] = []
     try {
       const parsed = JSON.parse(eqLevelsRaw || '[]')
       if (Array.isArray(parsed)) custom = parsed.map((v: unknown) => Number(v) || 0)
     } catch {}
     setLevels(custom.length ? custom : getPresetLevels(bandsRef.current.length, preset))
-  }, [visible, preset, eqLevelsRaw])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveVisible, preset, eqLevelsRaw])
 
   /** 拖动中：只更新本地拖条（无噪声）；松手 onSlidingComplete 后 commitLevel 才提交生效 */
   const setLevelLocal = (index: number, value: number) => {
@@ -227,15 +242,15 @@ export default forwardRef<SoundEffectPopupType, SoundEffectPopupProps>(({ instan
   // 第60轮：viewMode 时渲染 ViewPopup（零原生窗口）；否则保持 Popup（横屏等场景）
   const PopupComp = (viewMode ? ViewPopup : Popup) as ComponentType<any>
   const popupExtraProps = viewMode ? {} : { instant }
-  return (
-      <PopupComp
-        {...popupExtraProps}
-        ref={popupRef}
-        title="音效设置"
-        onPullClose={() => popupRef.current?.setVisible(false)}
-      >
-        {/* contentContainerStyle paddingBottom：滚到底时「重置全部音效」不被浮层收起面板挡住（第48轮） */}
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 56 }}>
+  // 内容区（三页共用）：embedded 时只返回 ScrollView，外壳/浮层收起条由 hub 提供
+  const content = (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={embedded ? undefined : { paddingBottom: 56 }}
+          onScroll={e => {
+            pullSetScrollY(e.nativeEvent.contentOffset.y)
+            if (embedded && onEmbeddedScroll) onEmbeddedScroll(e.nativeEvent.contentOffset.y)
+          }}
+          scrollEventThrottle={16}
+          {...(embedded ? pullDragHandlers : null)}>
           <>
             <View style={styles.enableRow}>
               <CheckBoxItem check={enabled} onChange={(v: boolean) => { void updateSoundEffect({ enabled: v }) }} label="开启音效（均衡器 / 混响 / 音调 / 环绕）" />
@@ -320,6 +335,17 @@ export default forwardRef<SoundEffectPopupType, SoundEffectPopupProps>(({ instan
             </View>
           </>
         </ScrollView>
+  )
+  if (embedded) return content
+
+  return (
+      <PopupComp
+        {...popupExtraProps}
+        ref={popupRef}
+        title="音效设置"
+        onPullClose={() => popupRef.current?.setVisible(false)}
+      >
+        {content}
         {/* 底部收起面板栏（第47轮）：浮在面板顶层固定不随内容滚动（内容长需滚动时也在可点范围内） */}
         <View style={{ ...styles.collapseBar, borderTopColor: 'rgba(128,128,128,0.2)', backgroundColor: theme['c-content-background'] }}>
           <TouchableOpacity activeOpacity={0.7} style={styles.collapseBtn} onPress={() => popupRef.current?.setVisible(false)}>
