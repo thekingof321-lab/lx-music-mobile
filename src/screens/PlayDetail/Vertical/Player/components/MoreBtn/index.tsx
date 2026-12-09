@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { PanResponder, TouchableOpacity, View } from 'react-native'
+import { Animated, PanResponder, TouchableOpacity, View } from 'react-native'
 import { createStyle } from '@/utils/tools'
 import PlayModeBtn from './PlayModeBtn'
 import MusicAddBtn from './MusicAddBtn'
@@ -12,6 +12,10 @@ import { BTN_WIDTH, BTN_ICON_SIZE } from './Btn'
 
 const QueueBtn = () => {
   const theme = useTheme()
+  // 点击打开列表的 scale 反馈：按下 0.85 → 松开回弹 1，与面板滑入动画呼应。
+  const scale = useRef(new Animated.Value(1)).current
+  const pressIn = () => Animated.timing(scale, { toValue: 0.85, duration: 90, useNativeDriver: true }).start()
+  const pressOut = () => Animated.spring(scale, { toValue: 1, speed: 22, bounciness: 6, useNativeDriver: true }).start()
   // 第81轮：上滑打开播放列表。阈值 10px（远小于常规 20-30px），
   // 外层 View 用负 margin + padding 把可滑区域向外扩一圈，视觉占位不变。
   const swipePan = useRef(PanResponder.create({
@@ -26,12 +30,16 @@ const QueueBtn = () => {
     <View style={styles.queueSwipeWrap} {...swipePan.panHandlers}>
       <TouchableOpacity
         style={{ ...styles.cotrolBtn, width: BTN_WIDTH, height: BTN_WIDTH }}
-        activeOpacity={0.5}
+        activeOpacity={1}
         hitSlop={{ top: 20, bottom: 20, left: 18, right: 18 }}
         delayPressIn={0}
+        onPressIn={pressIn}
+        onPressOut={pressOut}
         onPress={() => detailPopups.queue?.show()}
       >
-        <QueueIcon color={theme['c-font-label']} size={BTN_ICON_SIZE} />
+        <Animated.View style={{ transform: [{ scale }] }}>
+          <QueueIcon color={theme['c-font-label']} size={BTN_ICON_SIZE} />
+        </Animated.View>
       </TouchableOpacity>
     </View>
   )
