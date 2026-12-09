@@ -143,35 +143,54 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     return (short) Math.max(min, Math.min(max, v));
   }
 
-  /** 读取设备实际支持的频段（不同手机 5 段或 10 段不等） */
+  /** 读设备均衡器频段能力（频段数 / 频率 / 电平范围）。纯只读，不写任何效果器状态。 */
+  private WritableArray readBandCapabilities(Equalizer eq) {
+    WritableArray bands = Arguments.createArray();
+    short count = eq.getNumberOfBands();
+    short[] range = eq.getBandLevelRange();
+    for (short i = 0; i < count; i++) {
+      WritableMap band = Arguments.createMap();
+      band.putInt("index", i);
+      band.putInt("freq", eq.getCenterFreq(i) / 1000);
+      band.putInt("min", range[0]);
+      band.putInt("max", range[1]);
+      // UI 的拖条值来自设置项（预设/自定义），不读当前电平，恒给 0 即可。
+      band.putInt("level", 0);
+      bands.pushMap(band);
+    }
+    return bands;
+  }
+
+  /** 读取设备实际支持的频段（不同手机 5 段或 10 段不等）。
+   *  关键（第106轮修复）：这里只做「能力探测」，绝不能调用 ensureEffects() / releaseAll()——
+   *  那会新建并 setEnabled(true) 一组 insert 效果器（EQ/BassBoost/Virtualizer/Loudness）
+   *  挂到正在播放的 audio session，即使「开启音效」没勾选也会改变音色/响度，
+   *  而系统音量数值不变——正是「打开音效面板声音就变了」的根因。
+   *  探测只用临时 Equalizer，读完立即 release，不碰 effectSession / lastOptions / 常驻效果器。 */
   @ReactMethod
   public void getBands(Promise promise) {
-    try {
-      int session = getSessionId();
-      if (!ensureEffects(session)) {
-        promise.reject("E_SESSION", "audio session not ready (bridge=" + session + ")");
-        return;
-      }
-      if (equalizer == null) {
-        promise.reject("E_NO_EQ", "equalizer not supported on this device");
-        return;
-      }
-      WritableArray bands = Arguments.createArray();
-      short count = equalizer.getNumberOfBands();
-      short[] range = equalizer.getBandLevelRange();
-      for (short i = 0; i < count; i++) {
-        WritableMap band = Arguments.createMap();
-        band.putInt("index", i);
-        band.putInt("freq", equalizer.getCenterFreq(i) / 1000);
-        band.putInt("min", range[0]);
-        band.putInt("max", range[1]);
-        band.putInt("level", equalizer.getBandLevel(i));
-        bands.pushMap(band);
-      }
-      promise.resolve(bands);
-    } catch (Exception e) {
-      promise.reject("EFFECT_BANDS", e.getMessage());
+    // 音效正在生效：复用已存在的 equalizer 读能力，零副作用。
+    if (equalizer != null) {
+      try { promise.resolve(readBandCapabilities(equalizer)); }
+      catch (Exception e) { promise.reject("EFFECT_BANDS", e.getMessage()); }
+      return;
     }
+    // 音效未开启：用临时 Equalizer 探测。优先 session 0（全局，不 attach 播放器），
+    // 失败再退到播放 session；全程 create→read→release，从不 setEnabled(true)。
+    int playSession = getSessionId();
+    int[] sessions = playSession > 0 ? new int[]{0, playSession} : new int[]{0};
+    for (int session : sessions) {
+      Equalizer probe = null;
+      try {
+        probe = new Equalizer(0, session);
+        promise.resolve(readBandCapabilities(probe));
+        return;
+      } catch (Exception ignored) {
+      } finally {
+        if (probe != null) { try { probe.release(); } catch (Exception ignored2) {} }
+      }
+    }
+    promise.reject("E_NO_EQ", "equalizer not supported on this device");
   }
 
   @ReactMethod
