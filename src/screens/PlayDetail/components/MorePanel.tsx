@@ -19,6 +19,7 @@ import SettingVolume from '@/screens/PlayDetail/components/SettingPopup/settings
 import { useTimeInfo } from '@/components/TimeoutExitEditModal'
 import { detailPopups, hideAllDetailPopups, type PanelHandle } from '../popupRegistry'
 import { log } from '@/utils/log'
+import { usePullClose } from '@/utils/hooks/usePullClose'
 
 // ===== 更多功能面板（第60轮重构 / 第61轮状态化）=====
 // 历史变更：第45轮两点入口 → 第53轮面板化 → 第54轮 instant 无动画 →
@@ -145,6 +146,12 @@ const MorePanel = forwardRef<unknown, {}>((_, ref) => {
     if (!v) log.info('[panel] 更多面板 关闭')
   }
 
+  // 内容区下滑返回：更多面板内容固定不滚动，atTop 恒 true（无需上报 scroll），
+  // 纵向明显下拉即可收起（与播放列表导航卡片一致）。
+  const panelHideRef = useRef<() => void>(() => {})
+  panelHideRef.current = () => hide('内容下滑')
+  const { panHandlers: contentPanHandlers } = usePullClose(() => panelHideRef.current())
+
   // 刷新当前歌曲的拉黑/收藏状态（切歌、开面板、列表变化时调用）
   const refreshSongStates = () => {
     const mi = getPlayingMusicInfo()
@@ -260,7 +267,7 @@ const MorePanel = forwardRef<unknown, {}>((_, ref) => {
 
   return (
     <ViewPopup ref={popupRef} title="更多功能" onVisibleChange={handleVisibleChange} onPullClose={() => hide('下拉')}>
-      <View style={styles.card}>
+      <View style={styles.card} {...contentPanHandlers}>
         {/* 音量大小：直接控制系统媒体音量 */}
         <View style={{ ...styles.section, borderColor: theme['c-border-background'] }}>
           <Text size={12} color={theme['c-font-label']} style={styles.sectionTitle}>音量大小</Text>
@@ -269,17 +276,17 @@ const MorePanel = forwardRef<unknown, {}>((_, ref) => {
         {/* 第一行功能键（原有） */}
         <View style={{ ...styles.section, borderColor: theme['c-border-background'] }}>
           <View style={styles.featureRow}>
-            <FeatureBtn label="音效设置" onPress={() => { hide('打开音效设置'); detailPopups.sound?.show() }}>
+            <FeatureBtn label="音效设置" onPress={() => { hide('打开音效设置'); detailPopups.settingsHub?.show('sound') }}>
               <EqualizerGlyph color={theme['c-font']} />
+            </FeatureBtn>
+            <FeatureBtn label="播放设置" onPress={() => { hide('打开播放设置'); detailPopups.settingsHub?.show('setting') }}>
+              <Icon name="slider" size={20} color={theme['c-font']} />
+            </FeatureBtn>
+            <FeatureBtn label="定时关闭" onPress={() => { hide('打开定时关闭'); detailPopups.settingsHub?.show('timeout') }}>
+              <Icon name="music_time" size={20} color={timeInfo.active ? theme['c-primary'] : theme['c-font']} />
             </FeatureBtn>
             <FeatureBtn label="MV视频" onPress={handleOpenMV}>
               <VideoCameraGlyph color={theme['c-font']} />
-            </FeatureBtn>
-            <FeatureBtn label="定时关闭" onPress={() => { hide('打开定时关闭'); detailPopups.timeout?.show() }}>
-              <Icon name="music_time" size={20} color={timeInfo.active ? theme['c-primary'] : theme['c-font']} />
-            </FeatureBtn>
-            <FeatureBtn label="播放设置" onPress={() => { hide('打开播放设置'); detailPopups.setting?.show() }}>
-              <Icon name="slider" size={20} color={theme['c-font']} />
             </FeatureBtn>
           </View>
           {/* 第二行功能键：下载歌曲 / 拉黑此歌 / 收藏此歌（第61轮状态化切换） */}
