@@ -139,9 +139,13 @@ interface TimeoutExitEditModalProps {
   viewMode?: boolean
   /** 第60轮：注册到 PlayDetail 弹窗注册表 */
   registerKey?: 'timeout'
+  /** 嵌入统一设置面板：只渲染内容，外壳/收起条由 SettingsHub 提供 */
+  embedded?: boolean
+  /** embedded 时内部操作（选档位）触发的关闭，转给 hub */
+  onRequestClose?: () => void
 }
 
-export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(({ timeInfo, instant = false, viewMode = false, registerKey }, ref) => {
+export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(({ timeInfo, instant = false, viewMode = false, registerKey, embedded = false, onRequestClose }, ref) => {
   const theme = useTheme()
   const t = useI18n()
   const popupRef = useRef<PopupType>(null)
@@ -160,6 +164,16 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
     if (mode == 'presets') setMinute(1)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
+
+  // embedded 时由 hub 挂载（show() 不会被调用），挂载即按已保存设置初始化档位
+  useEffect(() => {
+    if (!embedded) return
+    setMode('presets')
+    const saved = Number(settingState.setting['player.timeoutExit'])
+    const idx = PRESETS.findIndex(p => p.minutes == saved)
+    setSelected(idx >= 0 ? idx : 0)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded])
 
   // 第56轮：Popup 改常驻挂载，show/hide 同步开关（ref 一直有效，无 rAF 后台竞态）。
   // visible state 保留供其它逻辑使用。
@@ -205,7 +219,10 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registerKey])
 
-  const handleClose = () => popupRef.current?.setVisible(false)
+  const handleClose = () => {
+    if (embedded) onRequestClose?.()
+    else popupRef.current?.setVisible(false)
+  }
 
   const applyTimer = (minutes: number) => {
     if (minutes <= 0) {
@@ -239,9 +256,13 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
 
   // 第60轮：viewMode 时渲染 ViewPopup（零原生窗口）；否则保持 Popup
   const PopupComp = (viewMode ? ViewPopup : Popup) as ComponentType<any>
-  return (
-      <PopupComp ref={popupRef} title={t('timeout_exit_title')} position="bottom" instant={instant} onPullClose={handleClose}>
-        <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
+  // 内容面板（三页共用）：embedded 时用 flex 撑满 hub 分配的高度，去掉固定高度与收起条
+  const panelContent = (
+        <View style={{
+          ...styles.panel,
+          ...(embedded ? styles.panelEmbedded : null),
+          backgroundColor: theme['c-content-background'],
+        }}>
           {/* 状态条 */}
           <View style={styles.statusRow}>
             <View style={{ ...styles.statusDot, backgroundColor: exitTimeInfo.time >= 0 ? theme['c-primary'] : theme['c-600'] }} />
@@ -312,14 +333,24 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
             )
             : null}
 
-          {/* 底部收起面板栏（第47轮） */}
-          <View style={styles.footerBar}>
-            <TouchableOpacity activeOpacity={0.7} style={styles.footerCollapse} onPress={handleClose}>
-              <Icon name="chevron-right" size={14} color={theme['c-font-label']} style={{ transform: [{ rotate: '90deg' }] }} />
-              <Text size={12} color={theme['c-font-label']}>收起面板</Text>
-            </TouchableOpacity>
-          </View>
+          {/* 底部收起面板栏（第47轮）：embedded 时由 hub 统一提供，这里不渲染 */}
+          {embedded
+            ? null
+            : (
+              <View style={styles.footerBar}>
+                <TouchableOpacity activeOpacity={0.7} style={styles.footerCollapse} onPress={handleClose}>
+                  <Icon name="chevron-right" size={14} color={theme['c-font-label']} style={{ transform: [{ rotate: '90deg' }] }} />
+                  <Text size={12} color={theme['c-font-label']}>收起面板</Text>
+                </TouchableOpacity>
+              </View>
+            )}
         </View>
+  )
+  if (embedded) return panelContent
+
+  return (
+      <PopupComp ref={popupRef} title={t('timeout_exit_title')} position="bottom" instant={instant} onPullClose={handleClose}>
+        {panelContent}
       </PopupComp>
   )
 })
@@ -332,6 +363,11 @@ const styles = createStyle({
     paddingBottom: 18,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
+  },
+  panelEmbedded: {
+    height: '100%',
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
   },
   statusRow: {
     flexDirection: 'row',
