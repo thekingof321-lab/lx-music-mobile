@@ -18,6 +18,7 @@ import { addHistoryWord } from '@/core/search/search'
 import SearchTypeSelector from './SearchTypeSelector'
 import RecognitionView from './RecognitionView'
 import MVView, { type MVViewType } from './MVView'
+import { swipeToHome } from '@/core/swipeHome'
 
 
 interface SearchInfo {
@@ -239,7 +240,7 @@ export default () => {
           viewType == 'recognition'
             ? <RecognitionView getSource={() => searchInfo.current.source} />
             : viewType == 'mv'
-              ? <MVView ref={mvViewRef} />
+              ? <MVView ref={mvViewRef} onPullBack={swipeToHome} />
               : (
                   <>
                     <TipList ref={searchTipListRef} onSearch={handleSearch} />
