@@ -295,6 +295,43 @@ const defaultThemes = [
       'c-badge-tertiary': 'var(c-primary-light-100)',
     },
   },
+  // 第73轮：按用户要求恢复「拈大透白」「嘿鳖发乌」两主题（第65轮曾随云端同步删除）
+  {
+    id: 'heibie_nianda',
+    name: '拈大透白',
+    isDark: false,
+    config: {
+      primary: 'rgb(46, 139, 87)',
+      font: 'rgb(33, 33, 33)',
+      'c-app-background': 'rgba(255, 255, 255, 0.15)',
+      'c-main-background': 'rgba(255, 255, 255, 0.8)',
+      'bg-image': 'heibie-nianda.jpg',
+      'bg-image-position': 'center',
+      'bg-image-size': 'cover',
+
+      'c-badge-primary': '#7fb575',
+      'c-badge-secondary': '#dfbb6b',
+      'c-badge-tertiary': 'var(c-primary-light-100)',
+    },
+  },
+  {
+    id: 'heibie_xuanwu',
+    name: '嘿鳖发乌',
+    isDark: true,
+    config: {
+      primary: 'rgb(190, 190, 190)',
+      font: 'rgb(255, 255, 255)',
+      'c-app-background': 'rgba(0, 0, 0, 0)',
+      'c-main-background': 'rgba(19, 19, 19, 0.82)',
+      'bg-image': 'heibie-xuanwu.jpg',
+      'bg-image-position': 'center',
+      'bg-image-size': 'cover',
+
+      'c-badge-primary': 'var(c-primary-dark-200)',
+      'c-badge-secondary': 'var(c-primary)',
+      'c-badge-tertiary': 'var(c-primary-dark-300)',
+    },
+  },
 ]
 
 const themes = defaultThemes.map(({ config: { primary, font, ...extInfo }, ...themeInfo }) => {
