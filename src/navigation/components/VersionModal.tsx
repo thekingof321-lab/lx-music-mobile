@@ -15,7 +15,7 @@ import ModalContent from './ModalContent'
 import { checkUpdate, hideModal, setIgnoreVersion } from '@/core/version'
 
 // Linda音乐：应用内下载（RNFS + installApk）在部分机型上崩溃，改为调起系统浏览器下载
-const APK_DOWNLOAD_URL = 'https://lindamusic-apk.app.workbuddy.host/LindaMusic.apk?sharecode=MWEY7MLUZ4'
+const APK_DOWNLOAD_URL = 'https://lindamusic-v1960.app.workbuddy.host/LindaMusic.apk?sharecode=63CGYUYPPC'
 
 const VersionItem = ({ version, desc }: VersionInfo) => {
   return (
