@@ -40,7 +40,7 @@ export default forwardRef<SortTabType, SortTabProps>(({ onSortChange }, ref) => 
   }
 
   return (
-    <ScrollView ref={scrollViewRef} style={styles.container} keyboardShouldPersistTaps={'always'} horizontal>
+    <ScrollView ref={scrollViewRef} style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps={'always'} horizontal>
       {
         sorts.map(s => (
           <TouchableOpacity style={styles.button} onPress={() => { handleSortChange(s.id) }} key={s.id}>
@@ -59,6 +59,11 @@ const styles = createStyle({
     flexShrink: 1,
     // paddingLeft: 5,
     // paddingRight: 5,
+  },
+  // 第73轮：排选胶囊换到右侧后，内容不足一屏时靠右对齐
+  content: {
+    flexGrow: 1,
+    justifyContent: 'flex-end',
   },
   button: {
     // height: 38,
