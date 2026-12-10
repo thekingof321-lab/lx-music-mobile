@@ -1,5 +1,5 @@
 const defaultSetting: LX.AppSetting = {
-  version: '2.7',
+  version: '2.8',
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
@@ -25,6 +25,7 @@ const defaultSetting: LX.AppSetting = {
   'player.startupPushPlayDetailScreen': false,
   'player.togglePlayMethod': 'listLoop',
   'player.playQuality': 'flac24bit',
+  'player.highlightPreviewMode': 'hybrid',
   'player.isSavePlayTime': false,
   'player.volume': 1,
   'player.playbackRate': 1,
@@ -39,7 +40,8 @@ const defaultSetting: LX.AppSetting = {
   'player.soundEffect.pitch': 100,
   'player.soundEffect.eqLevels': '[]',
   'home.directPage': '',
-  'player.cacheSize': '3000',
+  'home.swipeDirectPage': 'nav_search',
+  'player.cacheSize': '2000',
   'player.timeoutExit': '',
   'player.timeoutExitPlayed': true,
   'player.timeoutExitCloseApp': false,
@@ -85,6 +87,16 @@ const defaultSetting: LX.AppSetting = {
   'list.isShowInterval': true,
   'list.isSaveScrollLocation': true,
   'list.addMusicLocationType': 'top',
+  // 第131轮：新增列表位置（top=排在5个固定列表之下最前；bottom=排在所有列表末尾）
+  'list.addListPositionType': 'top',
+  // 临时列表自动保存（刷歌/排行榜/歌单播放产生的临时-**** 自动存为用户列表）
+  'list.tempListAutoSave': true,
+  // 自动保存的临时列表数量上限（0=不限；超出后删最久的一个，移入已删除列表）
+  'list.tempListSaveLimit': 10,
+  // 是否在列表里显示「已删除列表」入口
+  'list.isShowDeletedList': true,
+  // 已删除列表的保留天数（1/3/7/15/30/60/90），到期自动彻底清除
+  'list.deletedKeepDays': 7,
 
   'download.fileName': '歌名 - 歌手',
 
