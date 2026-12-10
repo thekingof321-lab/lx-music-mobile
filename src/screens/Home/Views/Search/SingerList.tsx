@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { FlatList, RefreshControl, TouchableOpacity, View } from 'react-native'
+import { FlatList, TouchableOpacity, View } from 'react-native'
 
 import musicSdk from '@/utils/musicSdk'
 import { navigations } from '@/navigation'
@@ -9,6 +9,7 @@ import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
+import { useSwipeToHome } from '@/core/swipeHome'
 
 interface SingerItem {
   id: string
@@ -31,6 +32,7 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
   const [status, setStatus] = useState<'loading' | 'refreshing' | 'idle' | 'error' | 'end'>('idle')
   const searchInfoRef = useRef<{ text: string, page: number }>({ text: '', page: 1 })
   const listRef = useRef<SingerItem[]>([])
+  const { setScrollY, dragHandlers } = useSwipeToHome()
   const isUnmountedRef = useRef(false)
 
   const maxPage = (total: number) => Math.max(1, Math.ceil(total / LIMIT))
@@ -131,6 +133,8 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
       <FlatList
         style={styles.list}
         data={list}
+        // 第124轮：空列表禁用滚动，放行外层下滑手势
+        scrollEnabled={list.length > 0}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
           <TouchableOpacity style={{ ...styles.item, borderBottomColor: theme['c-border-background'] }} onPress={() => { handleOpen(item) }}>
@@ -146,15 +150,12 @@ export default forwardRef<MusicListType, unknown>((props, ref) => {
             <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
           </TouchableOpacity>
         )}
+        onScroll={e => setScrollY(e.nativeEvent.contentOffset.y)}
+        {...dragHandlers}
+        // 第130轮：歌手页回归秒达（用户指定）；minHeight 101% 保证不足一屏也可滚有反弹
+        contentContainerStyle={{ minHeight: '101%' }}
         onEndReachedThreshold={0.2}
         onEndReached={handleLoadMore}
-        refreshControl={
-          <RefreshControl
-            colors={[theme['c-primary']]}
-            refreshing={status == 'refreshing'}
-            onRefresh={handleRefresh}
-          />
-        }
         ListFooterComponent={
           footerLabel
             ? (
