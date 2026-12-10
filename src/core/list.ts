@@ -4,6 +4,23 @@ import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
 import { fixNewMusicInfoQuality } from '@/utils'
 import { saveListPrevSelectId } from '@/utils/data'
+import { getData, saveData } from '@/plugins/storage'
+import { autoSaveTempList } from '@/core/deletedList'
+import type { InitState } from '@/store/list/state'
+
+/**
+ * 临时列表元信息持久化（第67轮）：
+ * tempListMeta 原本只存内存，关闭软件重开后丢失，导致「临时-123」变回「临时列表」。
+ * 存到 AsyncStorage，启动时 restoreTempListMeta 恢复。
+ */
+const TEMP_LIST_META_KEY = 'temp_list_meta'
+const TEMP_NAME_PREFIX = '临时-'
+
+const normalizeTempName = (name?: string): string | undefined => {
+  if (!name) return name
+  // 避免重复加前缀（如歌单本身就叫「临时-xxx」）
+  return name.startsWith(TEMP_NAME_PREFIX) ? name : TEMP_NAME_PREFIX + name
+}
 
 /**
  * 覆盖全部列表数据
@@ -132,7 +149,12 @@ export const createList = async({ name, id = `userlist_${Date.now()}`, list = []
   sourceListId?: string
   position?: number
 }) => {
-  await createUserList(position < 0 ? listState.userList.length : position, [
+  // 第131轮：未显式指定位置时跟随「添加列表时的位置」设置
+  // （top=排在5个固定列表之下最前；bottom=排在现有列表末尾）
+  const targetPosition = position < 0
+    ? (settingState.setting['list.addListPositionType'] == 'top' ? 0 : listState.userList.length)
+    : position
+  await createUserList(targetPosition, [
     {
       id,
       name: name ?? 'list',
@@ -168,7 +190,25 @@ export const setUserList = (lists: LX.List.UserListInfo[]) => {
  */
 export const setTempList = async(id: string, list: LX.Music.MusicInfoOnline[], name?: string) => {
   await overwriteListMusics(LIST_IDS.TEMP, list)
-  listAction.setTempListMeta({ id, name })
+  // 没传名字的调用（如深链二次刷新）：若还是同一个临时列表，沿用已有名字，
+  // 避免把「临时-123」覆盖成「临时列表」。
+  const prev = listState.tempListMeta
+  const finalName = name ? normalizeTempName(name) : (prev.id == id ? prev.name : undefined)
+  const meta = { id, name: finalName }
+  listAction.setTempListMeta(meta)
+  void saveData(TEMP_LIST_META_KEY, meta).catch(() => {})
+  // 第131轮：临时列表自动保存（刷歌/排行榜/歌单/识歌产生 临时-**** →
+  // 按设置自动存为用户列表并做数量上限管理；手动「保存到我的列表」按钮
+  // 走的是去前缀逻辑，与此处命名不同——这是用户明确要求的行为差异）
+  if (finalName) void autoSaveTempList(finalName, list as LX.Music.MusicInfo[]).catch(() => {})
+}
+
+/** 启动时恢复临时列表元信息，保证重启后仍显示「临时-原名」 */
+export const restoreTempListMeta = async() => {
+  try {
+    const meta = await getData<InitState['tempListMeta']>(TEMP_LIST_META_KEY)
+    if (meta?.id) listAction.setTempListMeta(meta)
+  } catch {}
 }
 
 
