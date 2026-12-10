@@ -92,5 +92,12 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
     setting['player.soundEffect.pitch'] = 100
     setting['player.timeoutExitCloseApp'] = false
   }
+  // 2.8：新增主导航页下滑直达（默认搜索）
+  if (setting.version == '2.7') {
+    setting.version = '2.8'
+    setting['home.swipeDirectPage'] = 'nav_search'
+  }
+  // 兜底：任何版本缺该键都补默认值
+  if (setting['home.swipeDirectPage'] == null) setting['home.swipeDirectPage'] = 'nav_search'
   return setting
 }
