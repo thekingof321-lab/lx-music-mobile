@@ -40,7 +40,7 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
   const currentListName = useMemo(() => {
     switch (currentListId) {
       case LIST_IDS.TEMP:
-        return global.i18n.t('list_name_temp')
+        return listState.tempListMeta.name ?? global.i18n.t('list_name_temp')
       case LIST_IDS.DEFAULT:
         return global.i18n.t('list_name_default')
       case LIST_IDS.PLAY_LATER:
@@ -101,7 +101,9 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
         toast(global.i18n.t('list_save_temp_empty'))
         return
       }
-      const name = listState.tempListMeta.name ?? global.i18n.t('list_name_temp')
+      // 第68轮：保存临时列表时去掉显示用的「临时-」前缀，落盘为原始歌单名（如「临时-123」→「123」）
+      const rawName = listState.tempListMeta.name ?? global.i18n.t('list_name_temp')
+      const name = rawName.startsWith('临时-') ? rawName.slice(3) : rawName
       const targetList = listState.userList.find(l => l.name == name)
       if (targetList) {
         // 同名列表已存在，直接覆盖其中的歌曲，避免重复创建
