@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
+import { FlatList, type FlatListProps, View } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
 import ListItem, { ITEM_HEIGHT } from './ListItem'
@@ -12,6 +12,7 @@ import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
+import { useSwipeToHome } from '@/core/swipeHome'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 
@@ -64,6 +65,8 @@ const List = forwardRef<ListType, ListProps>(({
   // const t = useI18n()
   const theme = useTheme()
   const flatListRef = useRef<FlatList>(null)
+  // 第123轮：下滑返回主页（去掉下拉刷新，改为下滑直达主导航页）
+  const { setScrollY, dragHandlers } = useSwipeToHome()
   const [currentList, setList] = useState<LX.Music.MusicInfoOnline[]>([])
   const [showSource, setShowSource] = useState(false)
   const isMultiSelectModeRef = useRef(false)
@@ -224,13 +227,6 @@ const List = forwardRef<ListType, ListProps>(({
   const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
     return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
   }
-  const refreshControl = useMemo(() => (
-    <RefreshControl
-      colors={[theme['c-primary']]}
-      // progressBackgroundColor={theme.primary}
-      refreshing={status == 'refreshing'}
-      onRefresh={onRefresh} />
-  ), [status, onRefresh, theme])
   const footerComponent = useMemo(() => {
     let label: FooterLabel
     switch (status) {
@@ -260,23 +256,27 @@ const List = forwardRef<ListType, ListProps>(({
       ref={flatListRef}
       style={styles.list}
       data={currentList}
+      // 第129轮：撤掉 124 轮的 scrollEnabled={length>0}——它禁掉了空列表/不足
+      // 一屏时的 overscroll 反弹，反而弄死秒达主通道（原生 drag 事件）。内容
+      // 不足一屏由 contentContainerStyle flexGrow:1 撑满，置顶下拉必有反弹。
       numColumns={rowInfo.current.rowNum}
       horizontal={false}
       maxToRenderPerBatch={4}
-      // updateCellsBatchingPeriod={80}
       windowSize={8}
       removeClippedSubviews={true}
       initialNumToRender={12}
       renderItem={renderItem}
       keyExtractor={getkey}
       getItemLayout={getItemLayout}
-      // onRefresh={onRefresh}
-      // refreshing={refreshing}
+      onScroll={e => setScrollY(e.nativeEvent.contentOffset.y)}
+      {...dragHandlers}
+      // 第130轮：minHeight 101% 让内容必超出可视区 1%（可滚）——置顶下拉必有
+      // overscroll 反弹 → 原生 drag 事件必触发 → 秒达（原生手势源全面退役）
+      contentContainerStyle={{ minHeight: '101%' }}
       onEndReachedThreshold={0.5}
       onEndReached={handleLoadMore}
       progressViewOffset={progressViewOffset}
       ListHeaderComponent={ListHeaderComponent}
-      refreshControl={refreshControl}
       ListFooterComponent={footerComponent}
     />
   )
