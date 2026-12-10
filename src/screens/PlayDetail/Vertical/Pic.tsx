@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View, TouchableOpacity, AppState } from 'react-native'
 // import { useLayout } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
 import { usePlayerMusicInfo } from '@/store/player/hook'
@@ -17,6 +17,7 @@ import searchState from '@/store/search/state'
 import searchActions from '@/store/search/action'
 import { setNavActiveId } from '@/core/common'
 import { saveSearchSetting } from '@/utils/data'
+import { windowSizeTools } from '@/utils/windowSizeTools'
 
 
 // 歌名中的括号及括号内内容不作为搜索关键字，如「ste(录音版)」搜索 ste
@@ -36,6 +37,26 @@ export default ({ componentId }: { componentId: string }) => {
   useEffect(() => {
     if (animated) setPic(musicInfo.pic)
   }, [musicInfo.pic, animated])
+
+  // 第73轮：熄屏亮屏后封面偶发「位图不随新尺寸重绘」（图片缩在框左上角）。
+  // 亮屏回来时给封面加一个 key 重挂载，强制重新分配位图。
+  // 第74轮：重挂载时机修正——此前在 AppState active 瞬间就重挂，而窗口要等
+  // 原生 refreshWindowResize（60~200ms）完成重排后才变尺寸，位图又按旧尺寸
+  // 分配一次 → 残影依旧。改为订阅 windowSizeTools 尺寸广播（重排完成后触发）
+  // 时重挂 + 亮屏 1.2s 后兜底重挂一次。
+  const [picKick, setPicKick] = useState(0)
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state == 'active') setTimeout(() => { setPicKick(k => k + 1) }, 1200)
+    })
+    const removeSizeListener = windowSizeTools.onSizeChanged(() => {
+      setPicKick(k => k + 1)
+    })
+    return () => {
+      subscription.remove()
+      removeSizeListener()
+    }
+  }, [])
 
   useNavigationComponentDidAppear(componentId, () => {
     setAnimated(true)
@@ -156,7 +177,7 @@ export default ({ componentId }: { componentId: string }) => {
         )
       }
       <View style={{ ...styles.content, elevation: animated ? 3 : 0 }}>
-        <Image url={pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={style} />
+        <Image key={picKick} url={pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={style} />
       </View>
       <TouchableOpacity style={styles.albumBtn} onPress={openAlbum} disabled={!musicInfo.album}>
         <Text style={{ ...styles.albumLabel, color: theme['c-font-label'] }}>专辑名</Text>
