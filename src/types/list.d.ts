@@ -12,7 +12,7 @@ declare namespace LX {
 
     interface MyDefaultListInfo {
       id: 'default'
-      name: '已试听列表'
+      name: '已试听歌曲'
       // list: LX.Music.MusicInfo[]
     }
 
