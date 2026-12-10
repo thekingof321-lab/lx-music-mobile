@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import state, { type InitState } from './state'
 import { getListMusics } from '@/core/list'
 import { LIST_IDS } from '@/config/constant'
+import settingState from '@/store/setting/state'
 
 export const useMyList = () => {
   const buildLists = (): InitState['allList'] => {
@@ -12,10 +13,19 @@ export const useMyList = () => {
       id: LIST_IDS.PLAY_LATER,
       name: global.i18n.t('list_name_play_later'),
     } as LX.List.UserListInfo)
-    // 第54轮：临时列表排序固定在「稍后播放」下面（第4位）——
+    // 第131轮：已删除列表（固定入口，排在稍后播放之下、临时列表之上；
+    // 点击不切列表，而是打开已删除列表管理弹窗——见 MyList/List.tsx）
+    let insertIdx = 3
+    if (settingState.setting['list.isShowDeletedList']) {
+      lists.splice(insertIdx++, 0, {
+        id: LIST_IDS.DELETED,
+        name: global.i18n.t('list_name_deleted'),
+      } as LX.List.UserListInfo)
+    }
+    // 第54轮：临时列表排序固定在「稍后播放」下面——
     // 之前 push 到末尾，位置随用户列表增删漂移
     if (state.tempListMeta.id) {
-      lists.splice(3, 0, {
+      lists.splice(insertIdx, 0, {
         id: LIST_IDS.TEMP,
         name: state.tempListMeta.name ?? global.i18n.t('list_name_temp'),
       } as LX.List.UserListInfo)
@@ -32,7 +42,8 @@ export const useMyList = () => {
       setList(buildLists())
     }
     const handleConfigUpdate = (keys: Array<keyof LX.AppSetting>) => {
-      if (!keys.includes('common.langId')) return
+      // 第131轮：已删除列表显示开关变化时也要重建
+      if (!keys.includes('common.langId') && !keys.includes('list.isShowDeletedList')) return
       setList(buildLists())
     }
     global.state_event.on('mylistUpdated', handleMylistUpdated)
