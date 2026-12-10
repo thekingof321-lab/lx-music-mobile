@@ -15,6 +15,7 @@ import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
 import { useActiveListId } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { useSwipeToHome } from '@/core/swipeHome'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
 
@@ -60,6 +61,8 @@ const usePlayIndex = (currentList: LX.List.ListMusics) => {
 const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, onSelectAll, onLocateIndexChanged, onReverseChanged }, ref) => {
   // const t = useI18n()
   const flatListRef = useRef<FlatList>(null)
+  // 第123轮：下滑返回主页（列表滚到顶继续下拉直达目标导航页）
+  const { setScrollY, dragHandlers } = useSwipeToHome()
   const [currentList, setList] = useState<LX.List.ListMusics>([])
   // 正反序（第48轮）：倒序显示当前列表
   const [reversed, setReversed] = useState(false)
@@ -316,6 +319,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // 第123轮：上报置顶状态给下滑返回手势
+    setScrollY(nativeEvent.contentOffset.y)
     if (listFirstScrollRef.current) {
       listFirstScrollRef.current = false
       return
@@ -356,8 +361,13 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     <FlatList
       ref={flatListRef}
       onScroll={handleScroll}
+      {...dragHandlers}
       style={styles.list}
+      showsVerticalScrollIndicator={false}
       data={displayList}
+      // 第129/130轮：回归秒达；minHeight 101% 让内容必超出可视区（可滚）——
+      // 置顶下拉必有 overscroll 反弹 → 原生 drag 事件必触发
+      contentContainerStyle={{ minHeight: '101%' }}
       maxToRenderPerBatch={4}
       numColumns={rowInfo.current.rowNum}
       horizontal={false}
