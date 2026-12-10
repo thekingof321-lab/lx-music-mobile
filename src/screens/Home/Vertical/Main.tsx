@@ -183,21 +183,26 @@ const SettingPage = () => {
   return visible ? component : null
 }
 
+// 第136轮：搜索页⇄设置页连通——PagerView 不支持循环，首尾各加一个镜像页：
+// index0 = 设置镜像（搜索页向右滑到这里 → 跳到真实设置页 index6）
+// index7 = 搜索镜像（设置页向左滑到这里 → 跳到真实搜索页 index1）
 const viewMap = {
-  nav_search: 0,
-  nav_shuage: 1,
-  nav_songlist: 2,
-  nav_top: 3,
-  nav_love: 4,
-  nav_setting: 5,
+  nav_search: 1,
+  nav_shuage: 2,
+  nav_songlist: 3,
+  nav_top: 4,
+  nav_love: 5,
+  nav_setting: 6,
 }
 const indexMap = [
+  'nav_setting', // 0 设置镜像
   'nav_search',
   'nav_shuage',
   'nav_songlist',
   'nav_top',
   'nav_love',
   'nav_setting',
+  'nav_search', // 7 搜索镜像
 ] as const
 
 const Main = () => {
@@ -223,7 +228,23 @@ const Main = () => {
 
   const onPageSelected = useCallback(({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
     // console.log(nativeEvent)
-    activeIndexRef.current = nativeEvent.position
+    let pos = nativeEvent.position
+    // 第136轮：搜索⇄设置连通——滑到镜像页后无动画跳到真实页，避免停在空白镜像页
+    if (pos == 0) {
+      // 设置镜像 → 真实设置页
+      setNavActiveId('nav_setting')
+      activeIndexRef.current = viewMap['nav_setting']
+      pagerViewRef.current?.setPageWithoutAnimation(viewMap['nav_setting'])
+      return
+    }
+    if (pos == 7) {
+      // 搜索镜像 → 真实搜索页
+      setNavActiveId('nav_search')
+      activeIndexRef.current = viewMap['nav_search']
+      pagerViewRef.current?.setPageWithoutAnimation(viewMap['nav_search'])
+      return
+    }
+    activeIndexRef.current = pos
     if (activeIndexRef.current != viewMap[commonState.navActiveId]) {
       setNavActiveId(indexMap[activeIndexRef.current])
     }
@@ -281,6 +302,8 @@ const Main = () => {
       scrollEnabled={settingState.setting['common.homePageScroll']}
       style={styles.pagerView}
     >
+      {/* 第136轮：设置镜像页（搜索页向右滑到这里 → onPageSelected 跳到真实设置页） */}
+      <View collapsable={false} key="mirror_setting" style={styles.pageStyle} />
       <View collapsable={false} key="nav_search" style={styles.pageStyle}>
         <SearchPage />
       </View>
@@ -299,6 +322,8 @@ const Main = () => {
       <View collapsable={false} key="nav_setting" style={styles.pageStyle}>
         <SettingPage />
       </View>
+      {/* 第136轮：搜索镜像页（设置页向左滑到这里 → onPageSelected 跳到真实搜索页） */}
+      <View collapsable={false} key="mirror_search" style={styles.pageStyle} />
       {/* <View collapsable={false} key="nav_search" style={styles.pageStyle}>
         <Search />
       </View>
