@@ -13,7 +13,23 @@ export const LIST_IDS = {
   TEMP: 'temp',
   DOWNLOAD: 'download',
   PLAY_LATER: 'play_later',
+  // 第131轮：已删除列表（虚拟入口，实际数据存 AsyncStorage，见 core/deletedList.ts）
+  DELETED: 'deleted',
 } as const
+
+/**
+ * 第134轮：固定/虚拟列表 id 集合。除这些以外的都是可操作的用户列表
+ * （含备份导入、云端同步的历史 id，不再靠 userlist_ 前缀判断）。
+ */
+export const NON_DELETABLE_LIST_IDS = new Set<string>([
+  LIST_IDS.DEFAULT,
+  LIST_IDS.LOVE,
+  LIST_IDS.PLAY_LATER,
+  LIST_IDS.TEMP,
+  LIST_IDS.DELETED,
+  LIST_IDS.DOWNLOAD,
+])
+export const isUserListId = (id: string) => !NON_DELETABLE_LIST_IDS.has(id)
 
 // export const COMPONENT_IDS = {
 //   home: 'home',
