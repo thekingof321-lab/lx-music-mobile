@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react'
-import { View, TouchableOpacity, FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
+import { View, TouchableOpacity, FlatList, DeviceEventEmitter, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 
 import { Icon } from '@/components/common/Icon'
 
@@ -7,7 +7,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { createStyle } from '@/utils/tools'
-import { LIST_SCROLL_POSITION_KEY, LIST_IDS } from '@/config/constant'
+import { LIST_SCROLL_POSITION_KEY, LIST_IDS, isUserListId } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { setActiveList } from '@/core/list'
 import Text from '@/components/common/Text'
@@ -19,12 +19,14 @@ type FlatListType = FlatListProps<LX.List.MyListInfo>
 
 const ITEM_HEIGHT = scaleSizeH(40)
 
-const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
+const ListItem = memo(({ item, index, activeId, onPress, onShowMenu, multi = false, selected = false }: {
   onPress: (item: LX.List.MyListInfo) => void
   index: number
   activeId: string
   item: LX.List.MyListInfo
   onShowMenu: (item: LX.List.MyListInfo, index: number, position: { x: number, y: number, w: number, h: number }) => void
+  multi?: boolean
+  selected?: boolean
 }) => {
   const theme = useTheme()
   const moreButtonRef = useRef<TouchableOpacity>(null)
@@ -52,7 +54,13 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   return (
     <View style={{ ...styles.listItem, height: ITEM_HEIGHT }}>
       {
-        fetching ? <Loading color={active ? theme['c-primary-font'] : theme['c-font']} style={styles.loading} /> : null
+        multi
+          ? <View style={[styles.checkCircle, { borderColor: selected ? theme['c-primary'] : theme['c-500'], backgroundColor: selected ? theme['c-primary'] : 'transparent' }]}>
+              {selected ? <View style={styles.checkDot} /> : null}
+            </View>
+          : fetching
+            ? <Loading color={active ? theme['c-primary-font'] : theme['c-font']} style={styles.loading} />
+            : null
       }
       <TouchableOpacity style={styles.listName} onPress={handlePress}>
         <View style={styles.nameRow}>
@@ -69,7 +77,8 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
         </View>
       </TouchableOpacity>
       {
-        item.id == 'play_later'
+        // 第131轮：稍后播放与已删除列表无右键菜单（已删除列表不可选择移除）
+        multi || item.id == 'play_later' || item.id == LIST_IDS.DELETED
           ? <View style={styles.listMoreBtn} />
           : <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
               <Icon name="dots-vertical" color={theme['c-350']} size={12} />
@@ -81,20 +90,35 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   return !!(prevProps.item === nextProps.item &&
     prevProps.index === nextProps.index &&
     prevProps.item.name == nextProps.item.name &&
+    prevProps.multi == nextProps.multi &&
+    prevProps.selected == nextProps.selected &&
     prevProps.activeId != nextProps.item.id &&
     nextProps.activeId != nextProps.item.id
   )
 })
 
 
-export default ({ onShowMenu }: {
+export default ({ onShowMenu, multi = false, selectedIds, onToggle }: {
   onShowMenu: (info: { listInfo: LX.List.MyListInfo, index: number }, position: Position) => void
+  multi?: boolean
+  selectedIds?: Set<string>
+  onToggle?: (id: string, index: number) => void
 }) => {
   const flatListRef = useRef<FlatList>(null)
   const allList = useMyList()
   const activeListId = useActiveListId()
 
   const handleToggleList = (item: LX.List.MyListInfo) => {
+    // 第134轮：多选态下点击=选中/取消该列表（固定列表不参与多选）
+    if (multi) {
+      if (isUserListId(item.id)) onToggle?.(item.id, allList.indexOf(item))
+      return
+    }
+    // 第131轮：已删除列表是虚拟入口——打开管理弹窗，不切换活动列表
+    if (item.id == LIST_IDS.DELETED) {
+      DeviceEventEmitter.emit('mylist_show_deleted_lists')
+      return
+    }
     // setVisiblePanel(false)
     global.app_event.changeLoveListVisible(false)
     requestAnimationFrame(() => {
@@ -125,6 +149,8 @@ export default ({ onShowMenu }: {
       activeId={activeListId}
       onPress={handleToggleList}
       onShowMenu={showMenu}
+      multi={multi && isUserListId(item.id)}
+      selected={!!selectedIds?.has(item.id)}
     />
   )
   const getkey: FlatListType['keyExtractor'] = item => item.id
@@ -138,6 +164,7 @@ export default ({ onShowMenu }: {
       onScroll={handleScroll}
       style={styles.container}
       data={allList}
+      showsVerticalScrollIndicator={false}
       maxToRenderPerBatch={9}
       // updateCellsBatchingPeriod={80}
       windowSize={9}
@@ -206,6 +233,21 @@ const styles = createStyle({
   //   // height: 46,
   //   fontSize: 14,
   // },
+  checkCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 4,
+  },
+  checkDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#fff',
+  },
   listMoreBtn: {
     height: '100%',
     width: 36,
