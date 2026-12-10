@@ -23,7 +23,7 @@ const state: InitState = {
   allMusicList: new Map(),
   defaultList: {
     id: LIST_IDS.DEFAULT,
-    name: '已试听列表',
+    name: '已试听歌曲',
   },
   loveList: {
     id: LIST_IDS.LOVE,
